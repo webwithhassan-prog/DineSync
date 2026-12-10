@@ -380,3 +380,16 @@ All staff accounts were replaced with one new account per role (developer, admin
 4. Start from a clean database, not the demo one. Enter the real menu, tables, tax rates, restaurant name and phone in Manage > Setup.
 5. Point the domain's DNS at the server. Caddy gets the HTTPS certificate on its own.
 6. Print the table QR codes from the live domain (Table QR button) and test one with a phone.
+
+## Online test copy on Render (2026-12-10)
+
+- **Code:** https://github.com/webwithhassan-prog/DineSync (private), branch `main`. Render deploys every push.
+- **Screens:** https://dinesync-web-b39r.onrender.com
+- **Backend:** https://dinesync-api-0tve.onrender.com
+- **Database:** Neon (free plan), project "DineSync" in AWS US West 2 (Oregon), moved there on 2026-12-10. It holds a copy of the demo restaurant, loaded with `move_to_postgres.py`. The address is set only in Render (dinesync-api → Environment → `DATABASE_URL`). Use Neon's direct address, not the `-pooler` one: the pooled address rejects the per-restaurant `search_path` setting. Render's own `dinesync-db` was deleted on 2026-12-10.
+- **Sign-ins:** the same easy passwords as on this computer, set at the user's request. Change them before showing the copy to anyone outside.
+- **How it's set up:** `render.yaml`, a blueprint named "DineSync". The public addresses are written in directly. Render's `fromService` host reference gives an internal name that browsers can't reach, so it isn't used.
+- **Free plan limits:**
+  - The backend sleeps after about 15 minutes idle; the first visit then takes up to a minute.
+  - Neon's free database doesn't expire, but it pauses when idle, so the first query after a pause is a little slower.
+  - The app's own file backups are turned off there.

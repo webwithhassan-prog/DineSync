@@ -21,7 +21,7 @@ services:
         sync: false
       # The screens' public address (Render added the -b39r suffix when it created the site).
       - key: DINESYNC_CORS_ORIGINS
-        value: https://dinesync-web-b39r.onrender.com
+        value: https://dinesyncapp.store,https://www.dinesyncapp.store,https://dinesync-web-b39r.onrender.com
       - key: DINESYNC_ALLOW_LAN_ORIGINS
         value: "0"
       - key: DINESYNC_BACKUPS
@@ -45,4 +45,4 @@ services:
         value: "22"
       # The backend's public address. Render's "host" reference gives the internal name, which browsers can't reach.
       - key: VITE_API_URL
-        value: https://dinesync-api-0tve.onrender.com
+        value: https://api.dinesyncapp.store
