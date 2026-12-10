@@ -1,10 +1,10 @@
-// All words shown in the two videos. Edit here, then run compose.mjs and render.mjs again.
-// en = English headline, ur = Urdu line under it, note = small English helper line (setup guide only),
-// shot = file name in ./captures (without .png), secs = how long the scene stays on screen.
+// All text in the videos. After editing, run compose.mjs and render.mjs.
+// en/ur = headline and Urdu line, note = helper line,
+// shot = capture file name, secs = how long it shows.
 
 export const CONTACT_EN = 'Ask for a demo today';
 export const CONTACT_UR = 'آج ہی ڈیمو کے لیے رابطہ کریں';
-// Shown on the closing screen of both videos. Set number to '' to hide the whole block.
+// Closing-screen contact. Set number to '' to hide it.
 export const CONTACT = { label: 'WhatsApp', labelUr: 'واٹس ایپ', number: '0325-4794440', name: 'Creative Sites' };
 export const PRICES = [
   { plan: 'Lite', price: '2,500', fit: 'Cafés and counter service', fitUr: 'کیفے اور کاؤنٹر سروس' },

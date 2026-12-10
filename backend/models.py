@@ -81,9 +81,9 @@ class RestaurantConfig(Base):
     card_tax_rate = Column(Float, default=16.0, nullable=False)
     service_charge_rate = Column(Float, default=0.0, nullable=False)
     setup_completed = Column(Boolean, default=False, nullable=False)
-    # Off: scanning the QR of a table staff have opened is enough. On: guests must also enter the table code.
+    # Off: an open table's QR is enough. On: guests also need the table code.
     require_table_code = Column(Boolean, default=False, nullable=False)
-    # On: staff screens hide advanced tools (custom tax override, floor-plan editing, station filters, etc.) for new teams.
+    # On: hide advanced tools on staff screens for new teams.
     simple_mode = Column(Boolean, default=True, nullable=False)
     loyalty_enabled = Column(Boolean, default=False, nullable=False)
     loyalty_target = Column(Integer, default=5, nullable=False)

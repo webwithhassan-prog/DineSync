@@ -44,7 +44,7 @@ import {
 } from '../services/api';
 import { triggerHapticFeedback, triggerHapticLight } from '../utils/haptics';
 
-// A table code is four digits (1000–9999), the same as the codes the server generates.
+// Table codes are four digits (1000-9999).
 const newTableCode = () => {
   const n = crypto.getRandomValues(new Uint32Array(1))[0] % 9000;
   return String(1000 + n);
@@ -210,8 +210,8 @@ export default function AdminView() {
     }
   };
 
-  // Simple mode (on by default) keeps the cashier screen to what a busy shift needs.
-  // On phones the bill sits below the table list, so bring it into view after a table is picked.
+  // Simple mode (default) shows only what a busy shift needs.
+  // On phones, scroll to the bill after picking a table.
   const showBillOnPhone = () => {
     if (!window.matchMedia?.('(max-width: 1023px)').matches) return;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -226,7 +226,7 @@ export default function AdminView() {
   const registerTables = simpleMode ? sortedTables.filter((t) => t.status !== 'FREE') : (state.tables || []);
   const freeTables = simpleMode ? sortedTables.filter((t) => t.status === 'FREE') : [];
 
-  // Open on the table most likely to need the cashier: one asking for the bill, then any running bill.
+  // Start on the table that most needs the cashier (bill requested first).
   useEffect(() => {
     if (selectedTableNum !== null || !state.tables?.length) return;
     const pick = state.tables.find((t) => t.status === 'BILL_REQUESTED')
@@ -238,12 +238,12 @@ export default function AdminView() {
   // Find currently selected table
   const selectedTable = state.tables.find((t) => t.table_number === selectedTableNum);
   const session = selectedTable?.active_session;
-  // Oldest first, so "Round 1" here is the same ticket the kitchen saw first.
+  // Oldest first, so "Round 1" matches the kitchen's first ticket.
   const sessionOrders = [...(session?.orders || [])].sort((a, b) => a.id - b.id);
 
   // Calculate taxes & totals for checkout preview
   const subtotal = session?.subtotal || 0;
-  // A typed override must be 0–100. Anything else never reaches the bill preview or the server.
+  // Overrides must be 0-100; anything else is ignored.
   const overrideNumber = customTaxOverride === '' ? null : Number(customTaxOverride);
   const overrideInvalid = overrideNumber !== null && !(overrideNumber >= 0 && overrideNumber <= 100);
   const activeTaxRate = overrideNumber !== null && !overrideInvalid

@@ -37,7 +37,7 @@ function ElapsedTimer({ createdAt }) {
 
   const mins = Math.floor(elapsed / 60);
   const secs = elapsed % 60;
-  // Under an hour: mm:ss. Then hours and minutes, then days, so an old ticket never reads "2797:11".
+  // mm:ss under an hour, then hours and minutes, then days.
   const hours = Math.floor(mins / 60);
   const timeFormatted = hours >= 24
     ? `${Math.floor(hours / 24)}d ${hours % 24}h`
@@ -310,7 +310,7 @@ export default function KitchenView() {
                 const isCooking = order.status === 'COOKING';
                 const isReady = order.status === 'READY';
 
-                // SLA Age Border Color calculation (< 1m: Sky, 1-2m: Amber, > 2m: Crimson Delayed Warning)
+                // Border colour by age: under 1 min sky, 1-2 min amber, over 2 min red.
                 const createdMs = order.created_at ? serverDate(order.created_at).getTime() : Date.now();
                 const elapsedSec = Math.max(0, Math.floor((Date.now() - createdMs) / 1000));
                 const elapsedMins = Math.floor(elapsedSec / 60);

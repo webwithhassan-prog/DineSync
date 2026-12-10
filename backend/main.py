@@ -3,7 +3,6 @@ import random
 import secrets
 from money import totals, money
 import time
-from collections import defaultdict
 import asyncio
 from datetime import datetime, date, timedelta, timezone
 from typing import List, Optional, Dict, Any, Set
@@ -61,7 +60,7 @@ def ensure_sqlite_columns():
                 if col not in existing_client_cols:
                     conn.execute(text(f"ALTER TABLE saas_tenant_clients ADD COLUMN {col} {col_type}"))
 
-            # Also check restaurant_tables columns (capacity, section, pos coordinates)
+            # Same for restaurant_tables
             existing_table_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(restaurant_tables)"))]
             table_col_defs = {
                 "capacity": "INTEGER DEFAULT 4",
@@ -99,7 +98,7 @@ INDEX_STATEMENTS = [
 
 
 def ensure_indexes():
-    # Indexes for the busiest queries. CREATE INDEX IF NOT EXISTS works on SQLite and PostgreSQL.
+    # Indexes for the busiest queries.
     with engine.begin() as conn:
         for stmt in INDEX_STATEMENTS:
             conn.execute(text(stmt))
@@ -211,7 +210,7 @@ def public_state(table_number: int, request: Request, db: Session = Depends(get_
                        "service_charge_rate": cfg.service_charge_rate, "subscription_status": cfg.subscription_status,
                        "require_table_code": bool(cfg.require_table_code), "simple_mode": bool(cfg.simple_mode)}}
 
-# --- REAL-TIME WEBSOCKET CONNECTION MANAGER ---
+# Live updates (WebSockets)
 class ConnectionManager:
     def __init__(self):
         # Set provides O(1) registration and prevents duplicate sockets
@@ -236,7 +235,7 @@ class ConnectionManager:
             except Exception:
                 return conn
 
-        # Concurrent broadcast prevents slow or high-latency mobile devices from blocking other screens
+        # Send to all screens at once so one slow phone doesn't hold up the rest.
         results = await asyncio.gather(
             *[_send(conn) for conn in list(self.active_connections)],
             return_exceptions=True
@@ -249,7 +248,7 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 
-# --- STARTUP EVENT ---
+# Startup
 @app.on_event("startup")
 def startup_event():
     with SessionLocal() as db:
@@ -261,7 +260,7 @@ def startup_event():
 def shutdown_event():
     backup.stop()
 
-# --- HELPER FUNCTIONS ---
+# Helpers
 def get_table_or_404(table_number: int, db: Session) -> models.RestaurantTable:
     table = db.query(models.RestaurantTable).filter(models.RestaurantTable.table_number == table_number).first()
     if not table:
@@ -317,7 +316,7 @@ async def record_notification(
             }
         })
 
-        # Scalable retention: keep the notification table bounded to recent 1,000 records
+        # Keep only the latest 1,000 notifications.
         if random.random() < 0.05:
             count = db.query(models.Notification).count()
             if count > 1000:
@@ -377,7 +376,7 @@ def compute_daily_stats(db: Session) -> schemas.DailyStatsOut:
         top_selling_dishes=sorted(dish_counts.values(), key=lambda x: x["qty"], reverse=True)[:3])
 
 
-# --- WEBSOCKET ENDPOINT ---
+# WebSocket endpoint
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     slug = websocket.query_params.get("restaurant", "main")
@@ -399,11 +398,11 @@ async def websocket_endpoint(websocket: WebSocket):
         manager.disconnect(websocket)
 
 
-# --- REST ENDPOINTS ---
+# REST endpoints
 
 @app.get("/state")
 def get_full_state(db: Session = Depends(get_db)):
-    """Returns full synchronized snapshot for fast 1-request frontend hydration."""
+    """Everything the screens need, in one request."""
     tables_db = db.query(models.RestaurantTable).order_by(models.RestaurantTable.table_number).all()
     menu_items_db = db.query(models.MenuItem).order_by(models.MenuItem.category, models.MenuItem.name).all()
     active_sessions_db = db.query(models.TableSession).filter(models.TableSession.is_open == True).all()
@@ -474,13 +473,13 @@ def get_full_state(db: Session = Depends(get_db)):
 
 @app.get("/config", response_model=schemas.RestaurantConfigOut)
 def get_config(db: Session = Depends(get_db)):
-    """Returns current restaurant SaaS configuration and active subscription tier."""
+    """Restaurant settings and plan."""
     return get_restaurant_config(db)
 
 
 @app.patch("/config/tier", response_model=schemas.RestaurantConfigOut)
 async def update_subscription_tier(req: schemas.UpdateTierRequest, db: Session = Depends(get_db)):
-    """Updates the subscription tier (LITE, PRO, ENTERPRISE) and broadcasts state change."""
+    """Change the plan (LITE, PRO, ENTERPRISE)."""
     valid_tiers = ["LITE", "PRO", "ENTERPRISE"]
     target_tier = req.tier.upper().strip()
     if target_tier not in valid_tiers:
@@ -513,10 +512,10 @@ async def update_subscription_tier(req: schemas.UpdateTierRequest, db: Session =
     return cfg
 
 
-# --- SAAS DEVELOPER / SUPER-ADMIN PORTAL ENDPOINTS ---
+# Developer portal (all restaurants)
 @app.get("/developer/overview", response_model=schemas.DeveloperOverviewOut)
 def get_developer_overview(db: Session = Depends(get_db)):
-    """Returns SaaS overview KPIs, active live tenant, and onboarded client directory."""
+    """Overview for the developer portal."""
     cfg = get_restaurant_config(db)
     # Restaurants are onboarded explicitly.
     clients = db.query(models.SaaSTenantClient).order_by(models.SaaSTenantClient.id.asc()).all()
@@ -557,7 +556,7 @@ def get_developer_overview(db: Session = Depends(get_db)):
 
 @app.patch("/config/tax", response_model=schemas.RestaurantConfigOut)
 async def update_tax_config(req: schemas.TaxConfigUpdate, db: Session = Depends(get_db)):
-    """Updates cash tax, card tax (GST), and service charge percentages and broadcasts changes."""
+    """Update tax rates and the service charge."""
     cfg = get_restaurant_config(db)
     cfg.cash_tax_rate = max(0.0, float(req.cash_tax_rate))
     cfg.card_tax_rate = max(0.0, float(req.card_tax_rate))
@@ -602,7 +601,7 @@ async def update_preferences(req: schemas.PreferencesUpdate, db: Session = Depen
 
 @app.patch("/developer/subscription", response_model=schemas.RestaurantConfigOut)
 async def update_developer_subscription(req: schemas.UpdateSubscriptionRequest, db: Session = Depends(get_db)):
-    """Updates live restaurant subscription tier, status (ACTIVE, TRIAL, SUSPENDED), or details."""
+    """Update a restaurant's plan, status or details."""
     cfg = get_restaurant_config(db)
     tier_fee_map = {"LITE": 2500, "PRO": 5500, "ENTERPRISE": 9500}
 
@@ -665,7 +664,7 @@ async def update_developer_subscription(req: schemas.UpdateSubscriptionRequest, 
 
 @app.post("/developer/clients", response_model=schemas.SaaSTenantClientOut)
 async def onboard_developer_client(req: schemas.OnboardClientRequest, db: Session = Depends(get_db)):
-    """Onboards a new restaurant client into SaaS multi-tenant directory."""
+    """Add a new restaurant."""
     tier_fee_map = {"LITE": 2500, "PRO": 5500, "ENTERPRISE": 9500}
     target_tier = req.tier
     if not req.name.strip(): raise HTTPException(422, "Restaurant name is required")
@@ -699,7 +698,7 @@ async def onboard_developer_client(req: schemas.OnboardClientRequest, db: Sessio
 
 @app.put("/developer/clients/{client_id}", response_model=schemas.SaaSTenantClientOut)
 async def edit_developer_client(client_id: int, req: schemas.UpdateClientRequest, db: Session = Depends(get_db)):
-    """Full update of tenant client details (name, branch, owner, phone, tier, monthly fee, status)."""
+    """Update all of a restaurant's details."""
     client = db.query(models.SaaSTenantClient).filter(models.SaaSTenantClient.id == client_id).first()
     if not client:
         raise HTTPException(status_code=404, detail="Client not found")
@@ -754,7 +753,7 @@ async def switch_active_tenant(client_id: int, db: Session = Depends(get_db)):
 
 @app.delete("/developer/clients/{client_id}")
 async def delete_developer_client(client_id: int, db: Session = Depends(get_db)):
-    """Delete a tenant client from SaaS directory."""
+    """Remove a restaurant."""
     client = db.query(models.SaaSTenantClient).filter(models.SaaSTenantClient.id == client_id).first()
     if not client:
         raise HTTPException(status_code=404, detail="Client not found")
@@ -775,13 +774,13 @@ async def delete_developer_client(client_id: int, db: Session = Depends(get_db))
 
 @app.patch("/developer/clients/{client_id}")
 async def update_developer_client(client_id: int, payload: Dict[str, Any] = Body(...), db: Session = Depends(get_db)):
-    """Toggle status or tier of a tenant in the directory."""
+    """Change a restaurant's status or plan."""
     client = db.query(models.SaaSTenantClient).filter(models.SaaSTenantClient.id == client_id).first()
     if not client:
         raise HTTPException(status_code=404, detail="Client not found")
 
     tier_fee_map = {"LITE": 2500, "PRO": 5500, "ENTERPRISE": 9500}
-    # Only these two fields may change here; anything else would otherwise reach sync_client unchecked.
+    # Only these two fields can change here.
     if set(payload) - {"status", "tier"} or not payload: raise HTTPException(422, "Send a restaurant status or plan")
     if "status" in payload and payload["status"] not in {"ACTIVE", "TRIAL", "PAST_DUE", "SUSPENDED"}: raise HTTPException(422, "Invalid restaurant status")
     if "tier" in payload and payload["tier"] not in tier_fee_map: raise HTTPException(422, "Invalid restaurant plan")
@@ -805,11 +804,11 @@ async def update_developer_client(client_id: int, payload: Dict[str, Any] = Body
     return client
 
 
-# --- TABLE MANAGEMENT ENDPOINTS (ADMIN) ---
+# Tables (admin)
 
 @app.post("/tables", response_model=schemas.RestaurantTableOut)
 async def add_restaurant_table(req: schemas.TableCreate, db: Session = Depends(get_db)):
-    """Admin adds a new table with capacity, section, and auto-generated PIN."""
+    """Add a table (its code is generated)."""
     if req.table_number is not None:
         table_num = int(req.table_number)
         existing = db.query(models.RestaurantTable).filter(models.RestaurantTable.table_number == table_num).first()
@@ -853,7 +852,7 @@ async def add_restaurant_table(req: schemas.TableCreate, db: Session = Depends(g
 
 @app.put("/tables/{table_number}", response_model=schemas.RestaurantTableOut)
 async def update_restaurant_table(table_number: int, req: schemas.TableUpdate, db: Session = Depends(get_db)):
-    """Admin updates table capacity, section, active PIN, or coordinates."""
+    """Update a table's seats, section, code or position."""
     table = get_table_or_404(table_number, db)
 
     if req.capacity is not None:
@@ -883,7 +882,7 @@ async def update_restaurant_table(table_number: int, req: schemas.TableUpdate, d
 
 @app.delete("/tables/{table_number}")
 async def delete_restaurant_table(table_number: int, db: Session = Depends(get_db)):
-    """Admin deletes a table. Fails if table has an active session."""
+    """Delete a table (not while it has a visit)."""
     table = get_table_or_404(table_number, db)
 
     if db.query(models.TableSession).filter_by(table_id=table.id).first():
@@ -917,7 +916,7 @@ async def delete_restaurant_table(table_number: int, db: Session = Depends(get_d
     return {"message": f"Table {table_number} successfully deleted.", "table_number": table_number}
 
 
-# --- NOTIFICATIONS ENDPOINTS ---
+# Notifications
 
 @app.get("/notifications", response_model=List[schemas.NotificationOut])
 def get_notifications(
@@ -925,7 +924,7 @@ def get_notifications(
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db)
 ):
-    """Returns recent notification activity stream for the notification center with pagination support."""
+    """Recent notifications, newest first."""
     return (
         db.query(models.Notification)
         .order_by(models.Notification.created_at.desc())
@@ -958,7 +957,7 @@ async def mark_all_notifications_read(db: Session = Depends(get_db)):
 
 @app.delete("/notifications")
 async def clear_notification_history(db: Session = Depends(get_db)):
-    """Clear all notifications history."""
+    """Delete all notifications."""
     db.query(models.Notification).delete()
     db.commit()
     await manager.broadcast({"event": "NOTIFICATIONS_CLEARED"})
@@ -967,7 +966,7 @@ async def clear_notification_history(db: Session = Depends(get_db)):
 
 @app.get("/tables/{table_number}/session")
 def get_table_session(table_number: int, db: Session = Depends(get_db)):
-    """Returns current table state, active session, and all orders for that session."""
+    """A table with its open visit and orders."""
     table = get_table_or_404(table_number, db)
     session = get_active_session(table.id, db)
     orders = []
@@ -993,7 +992,7 @@ def get_table_session(table_number: int, db: Session = Depends(get_db)):
 
 @app.post("/tables/{table_number}/open")
 async def open_table_session(table_number: int, db: Session = Depends(get_db)):
-    """Opens a new TableSession, generates random 2-digit PIN, sets status to OCCUPIED."""
+    """Start a visit and give the table a new 4-digit code."""
     table = lock_table(table_number, db)
 
     # Check if table already has an active session
@@ -1060,8 +1059,7 @@ def verify_table_pin(table_number: int, req: schemas.VerifyPinRequest, db: Sessi
     qr_ok = bool(key and req.qr_token and secrets.compare_digest(key.token, req.qr_token))
     # Lite: the table QR alone admits a guest and starts the visit.
     lite_qr = cfg.subscription_tier == "LITE" and qr_ok
-    # Other plans: the table QR admits a guest only while staff have the table open,
-    # unless the restaurant has chosen to require the table code as well.
+    # Other plans: the table must be open (plus the code, if required).
     open_qr = qr_ok and bool(active) and not cfg.require_table_code
     code_ok = bool(active) and bool(req.pin) and req.pin.strip() == table.active_pin
     if not (lite_qr or open_qr or code_ok):
@@ -1080,7 +1078,7 @@ def verify_table_pin(table_number: int, req: schemas.VerifyPinRequest, db: Sessi
 
 @app.post("/tables/{table_number}/alert")
 async def trigger_table_alert(table_number: int, req: schemas.AlertRequest, request: Request, db: Session = Depends(get_db)):
-    """Sets active_alert and updates table status (NEEDS_WATER, NEEDS_NAPKINS, NEEDS_WAITER, BILL_REQUESTED)."""
+    """A guest asks for water, napkins, the waiter or the bill."""
     table = lock_table(table_number, db)
     active = get_active_session(table.id, db)
     guest_role = security.staff_role(request.headers.get("x-guest-token", ""), db)
@@ -1127,11 +1125,11 @@ async def trigger_table_alert(table_number: int, req: schemas.AlertRequest, requ
 
 @app.post("/tables/{table_number}/clear-alert")
 async def clear_table_alert(table_number: int, db: Session = Depends(get_db)):
-    """Waiter clears the alert and restores table status to OCCUPIED."""
+    """Clear a guest request."""
     table = get_table_or_404(table_number, db)
     db.query(models.ServiceRequest).filter_by(table_number=table_number, resolved_at=None).update({models.ServiceRequest.resolved_at: datetime.utcnow()})
     table.active_alert = None
-    # Only a table with a running visit is occupied; clearing an alert must not mark a free table as taken.
+    # Only a table with a running visit counts as occupied.
     table.status = "OCCUPIED" if get_active_session(table.id, db) else "FREE"
     db.commit()
     db.refresh(table)
@@ -1155,10 +1153,7 @@ async def clear_table_alert(table_number: int, db: Session = Depends(get_db)):
 
 @app.post("/tables/{table_number}/orders")
 async def create_table_order(table_number: int, req: schemas.OrderCreate, request: Request, db: Session = Depends(get_db)):
-    """
-    Appends a new order round (ordered_by: GUEST or WAITER) to the table's open session.
-    If ordered_by == 'GUEST', validate the pin against the table's active_pin.
-    """
+    """Add an order round to the table's open visit (from a guest or a waiter)."""
     if req.ordered_by == "WAITER" and request.state.role not in {"WAITER", "ADMIN", "DEVELOPER"}:
         raise HTTPException(403, "Staff sign-in required for waiter orders")
     table = lock_table(table_number, db)
@@ -1173,7 +1168,7 @@ async def create_table_order(table_number: int, req: schemas.OrderCreate, reques
             raise HTTPException(403, "Enter the table code from your waiter before ordering")
 
     import hashlib, json
-    # A kitchen note is part of what was ordered. It is left out when empty so orders without one keep their earlier fingerprint.
+    # The kitchen note is part of the order fingerprint (left out when empty).
     intent = {"ordered_by": req.ordered_by, "items": [{"item_id": item.item_id, "qty": item.qty, "modifiers": sorted(set(item.modifiers)), **({"note": item.note} if item.note else {})} for item in req.items]}
     fingerprint = hashlib.sha256(json.dumps({"table": table_number, "payload": intent}, sort_keys=True).encode()).hexdigest()
     legacy_payload = req.model_dump(exclude={"request_id", "journey_id"})
@@ -1193,7 +1188,7 @@ async def create_table_order(table_number: int, req: schemas.OrderCreate, reques
             db.refresh(previous)
             return {"order": previous, "message": "Previously accepted order", "session_subtotal": previous.session.subtotal, "guest_token": guest_token}
 
-    # Reserve inventory atomically; any rejected line rolls back the entire order.
+    # Reserve stock; any rejected line rolls back the whole order.
     items_dicts = []
     depleted_items = []
     for requested in req.items:
@@ -1293,7 +1288,7 @@ async def create_table_order(table_number: int, req: schemas.OrderCreate, reques
 
 @app.patch("/orders/{order_id}/status")
 async def update_order_status(order_id: int, req: schemas.OrderStatusUpdate, db: Session = Depends(get_db)):
-    """Transitions order status (PENDING -> COOKING -> READY -> SERVED)."""
+    """Move an order along: PENDING, COOKING, READY, SERVED."""
     valid_statuses = ["PENDING", "COOKING", "READY", "SERVED"]
     if req.status not in valid_statuses:
         raise HTTPException(status_code=400, detail=f"Invalid status: {req.status}")
@@ -1339,7 +1334,7 @@ async def update_order_status(order_id: int, req: schemas.OrderStatusUpdate, db:
 
 @app.patch("/menu/{item_id}/toggle")
 async def toggle_menu_item(item_id: int, db: Session = Depends(get_db)):
-    """Flips is_available (1-Switch Sold-Out toggle)."""
+    """Mark a dish sold out or available."""
     item = db.query(models.MenuItem).filter(models.MenuItem.id == item_id).first()
     if not item:
         raise HTTPException(status_code=404, detail=f"Menu item #{item_id} not found.")
@@ -1365,7 +1360,7 @@ async def toggle_menu_item(item_id: int, db: Session = Depends(get_db)):
 
 @app.post("/menu/{item_id}/restock")
 async def restock_menu_item(item_id: int, req: Optional[schemas.RestockRequest] = None, db: Session = Depends(get_db)):
-    """Restocks an item with a given quantity (default 15) and sets is_available = True."""
+    """Restock a dish (default 15) and make it available."""
     item = db.query(models.MenuItem).filter(models.MenuItem.id == item_id).first()
     if not item:
         raise HTTPException(status_code=404, detail=f"Menu item #{item_id} not found.")
@@ -1394,7 +1389,7 @@ async def restock_menu_item(item_id: int, req: Optional[schemas.RestockRequest] 
 
 @app.post("/menu")
 async def create_menu_item(item_in: schemas.MenuItemCreate, db: Session = Depends(get_db)):
-    """Adds a new menu item from Admin dashboard."""
+    """Add a dish."""
     new_item = models.MenuItem(
         name=item_in.name,
         category=item_in.category,
@@ -1423,7 +1418,7 @@ async def create_menu_item(item_in: schemas.MenuItemCreate, db: Session = Depend
 
 @app.put("/menu/{item_id}")
 async def update_menu_item(item_id: int, item_in: schemas.MenuItemUpdate, db: Session = Depends(get_db)):
-    """Updates an existing menu item and broadcasts STATE_UPDATED."""
+    """Update a dish."""
     item = db.query(models.MenuItem).filter(models.MenuItem.id == item_id).first()
     if not item:
         raise HTTPException(status_code=404, detail=f"Menu item #{item_id} not found.")
@@ -1475,7 +1470,7 @@ async def update_menu_item(item_id: int, item_in: schemas.MenuItemUpdate, db: Se
 
 @app.delete("/menu/{item_id}")
 async def delete_menu_item(item_id: int, db: Session = Depends(get_db)):
-    """Deletes a menu item from the catalog and broadcasts STATE_UPDATED."""
+    """Delete a dish."""
     item = db.query(models.MenuItem).filter(models.MenuItem.id == item_id).first()
     if not item:
         raise HTTPException(status_code=404, detail=f"Menu item #{item_id} not found.")
@@ -1497,11 +1492,7 @@ async def delete_menu_item(item_id: int, db: Session = Depends(get_db)):
 
 @app.post("/tables/{table_number}/checkout")
 async def checkout_table(table_number: int, req: schemas.CheckoutRequest, db: Session = Depends(get_db)):
-    """
-    Accepts payment_method ('CASH' with 5% tax or 'CARD' with 16% GST),
-    calculates final tax and total, closes TableSession, marks all session orders as SERVED,
-    resets table to FREE with a new random PIN, and returns receipt data.
-    """
+    """Settle the bill, close the visit, free the table and return the receipt."""
     table = lock_table(table_number, db)
     previous = db.query(models.ReceiptRecord).filter_by(session_id=req.expected_session_id).first()
     if previous:
@@ -1533,7 +1524,7 @@ async def checkout_table(table_number: int, req: schemas.CheckoutRequest, db: Se
     calculated = totals([i for o in orders for i in o.items], tax_rate_percent, cfg.service_charge_rate)
     subtotal, tax_amount, total_amount = calculated["subtotal"], calculated["tax_amount"], calculated["total_amount"]
 
-    # Claim the open session once, preventing two cashiers from settling it twice.
+    # Claim the session once so two cashiers can't settle it twice.
     claimed = db.query(models.TableSession).filter(
         models.TableSession.id == session.id, models.TableSession.is_open == True
     ).update({models.TableSession.is_open: False}, synchronize_session=False)
@@ -1671,7 +1662,7 @@ def feedback_history(db: Session = Depends(get_db)):
     return db.query(models.GuestFeedback).order_by(models.GuestFeedback.id.desc()).limit(200).all()
 
 
-# CORS must wrap authentication so denied requests keep their CORS headers.
+# CORS goes outside auth so rejected requests still get CORS headers.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.getenv("DINESYNC_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")

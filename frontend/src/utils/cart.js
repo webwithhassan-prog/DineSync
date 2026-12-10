@@ -1,7 +1,7 @@
 export const NOTE_LIMIT = 140;
 export const cartKey =(itemId, modifiers = []) => JSON.stringify([itemId, ...[...new Set(modifiers)].sort()]);
 
-// Browser storage may contain old versions, partial writes or invalid values.
+// Saved carts may be old, partial or invalid.
 export function normalizeCart(items) {
   if (!Array.isArray(items)) return [];
   const lines = new Map();
@@ -12,7 +12,7 @@ export function normalizeCart(items) {
     const modifiers = [...new Set(choices.map(choice => choice.trim()).filter(Boolean))];
     const key = cartKey(item.itemId, modifiers);
     const previous = lines.get(key);
-    // Optional free-text request for the kitchen; anything that is not a short string is dropped.
+    // Optional kitchen note; anything that isn't a short string is dropped.
     const note = typeof item.note === 'string' ? item.note.slice(0, NOTE_LIMIT) : '';
     lines.set(key, { key, itemId: item.itemId, qty: Math.min(1000, (previous?.qty || 0) + item.qty), modifiers, note: previous?.note || note });
   }

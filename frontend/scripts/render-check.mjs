@@ -1,4 +1,4 @@
-// Render real components with representative data, without sockets or a live restaurant.
+// Renders real components with sample data (no sockets, no live restaurant).
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {readFile,readdir,writeFile} from 'node:fs/promises';
@@ -72,7 +72,7 @@ check(restoreCart({at:Date.now()+100000,items:[{itemId:1,qty:1}]}).length===0,'I
 check(normalizeCart([{itemId:1,qty:1,modifiers:'bad'}]).length===0,'Malformed customizations must not reach the order form');
 check(cartKey(1,['a|b'])!==cartKey(1,['a','b']),'Different customizations must stay separate in the cart');
 
-// Simulate a server accepting an order whose response is lost; no network requests.
+// Simulate an order that was accepted but whose reply got lost.
 const requests=[];
 let fail=true;
 rendered.api.defaults.adapter=async config=>{
@@ -81,7 +81,7 @@ rendered.api.defaults.adapter=async config=>{
  return {data:{order:{id:7}},status:200,statusText:'OK',headers:{},config};
 };
 const payload={ordered_by:'GUEST',journey_id:'consented-journey-123456789',items:[{item_id:1,name:'Test meal',price:150,qty:1,modifiers:[]}]};
-// A reply that never arrives is shown in guest wording, not the HTTP library's raw text.
+// A missing reply shows guest-friendly text, not the raw library error.
 await assert.rejects(rendered.createOrder(1,payload),/No connection to the restaurant\. Check your Wi-Fi and try again\./);checks++;
 check(rendered.ur['No connection to the restaurant. Check your Wi-Fi and try again.']?.includes('وائی فائی'),'The lost-connection warning needs its own Urdu wording');
 const changed={...payload,items:[{...payload.items[0],qty:2}]};

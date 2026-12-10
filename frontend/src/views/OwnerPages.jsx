@@ -17,7 +17,7 @@ const plans = [
   ['Enterprise', '9,500', 'Larger floors & kitchens', ['Everything in Pro.', 'Arrange tables on a floor plan.', 'Filter tickets by kitchen station.']],
 ];
 
-// Sales contact shown on the public pages. wa.me needs the number in international form without "+" or "0".
+// Sales contact on the public pages (wa.me needs the number without + or 0).
 const CONTACT = {name: 'Creative Sites', display: '0325-4794440', whatsapp: '923254794440'};
 const whatsappLink = `https://wa.me/${CONTACT.whatsapp}?text=${encodeURIComponent('Hi, I would like a DineSync demo for my restaurant.')}`;
 
@@ -86,7 +86,7 @@ const facts = [
   {Icon: ReceiptText, text: 'From PKR 2,500 a month'},
 ];
 
-// Small drawn previews of the staff screens, for the role section. Illustrative, not live data.
+// Small drawings of the staff screens (not live data).
 function KitchenPreview() {
   const tickets = [['Table 1', 'Cooking', '6 min', ['2 × Chicken Biryani', '1 × Raita']], ['Table 3', 'New', '1 min', ['1 × Mutton Karahi', '4 × Naan']], ['Table 4', 'Ready', '12 min', ['1 × Tikka Boti']]];
   return <div className="op-mini op-mini-kitchen" aria-hidden="true">{tickets.map(([table, state, time, lines]) => <div key={table} data-state={state.toLowerCase()}>

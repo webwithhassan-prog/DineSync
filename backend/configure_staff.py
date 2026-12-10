@@ -2,7 +2,7 @@
 import argparse
 from getpass import getpass
 from database import Base, engine
-import models, security
+import models, security  # noqa: F401  (registers the tables)
 from tenancy import get_factory
 
 if __name__ == "__main__":

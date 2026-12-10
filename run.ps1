@@ -1,8 +1,8 @@
-# Starts DineSync. Double-click run.bat, or run:  .\run.ps1  [-Local] [-Dev] [-NoBrowser]
-#   (default)  Phones and tablets on the same Wi-Fi can connect. Serves the optimised production build.
-#   -Local     Only this computer can connect.
-#   -Dev       Developer mode with live reload (not for service).
-#   -Lan       Accepted for older shortcuts; Wi-Fi access is already the default.
+# Starts DineSync: .\run.ps1 [-Local] [-Dev] [-NoBrowser]
+#   (default)  phones on the same Wi-Fi can connect
+#   -Local     this computer only
+#   -Dev       live reload, for development
+#   -Lan       old option, same as the default
 param([switch]$Local, [switch]$Lan, [switch]$Dev, [switch]$NoBrowser)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
@@ -27,7 +27,7 @@ function Get-WifiAddress {
     return ($candidates | Select-Object -First 1).IPAddress
 }
 
-# PostgreSQL (when backend\.env or DATABASE_URL points to it) runs in Docker Desktop: make sure it is up first.
+# Make sure PostgreSQL (Docker) is running if the app uses it.
 function Test-UsesPostgres {
     $url = $env:DATABASE_URL
     $envFile = Join-Path $PSScriptRoot 'backend\.env'
@@ -39,8 +39,7 @@ function Test-UsesPostgres {
 }
 if (Test-UsesPostgres) { & (Join-Path $PSScriptRoot 'setup-postgres.ps1') }
 
-# A previous DineSync that was not stopped (for example after closing the window) is stopped first,
-# so starting again always works. Anything else using the ports is left alone and reported.
+# Stop a leftover DineSync first; other programs on the ports are only reported.
 & (Join-Path $PSScriptRoot 'stop.ps1') -Quiet
 foreach ($portNumber in @(8000, 5173)) {
     $owner = Get-NetTCPConnection -State Listen -LocalPort $portNumber -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -51,7 +50,7 @@ foreach ($portNumber in @(8000, 5173)) {
 }
 
 if (-not $Dev) {
-    # The production build is rebuilt on every start so it always matches the code and this computer's current Wi-Fi address.
+    # Rebuild on every start so it matches the code and the current Wi-Fi address.
     Write-Host 'Preparing the app...'
     Push-Location $frontend
     try {
@@ -77,8 +76,7 @@ try {
         } catch { Start-Sleep -Milliseconds 500 }
     }
     if (-not $ready) { throw 'DineSync did not become ready. Check the logs in the .runtime folder.' }
-    # Record the processes actually serving the ports as well as the ones started here:
-    # Python's virtual-environment launcher starts the real server as a separate child process.
+    # Record the real server processes too (the venv launcher starts a child).
     $serving = @(Get-NetTCPConnection -State Listen -LocalPort 8000,5173 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
     $ids = @($started | ForEach-Object { $_.Id }) + $serving | Select-Object -Unique
     @($ids | ForEach-Object { $p = Get-Process -Id $_ -ErrorAction SilentlyContinue; if ($p) { @{ id = $p.Id; started = $p.StartTime.ToUniversalTime().ToString('o'); executable = $p.Path } } }) | ConvertTo-Json | Set-Content -LiteralPath $processFile -Encoding UTF8

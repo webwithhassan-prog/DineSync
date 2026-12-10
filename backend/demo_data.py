@@ -1,18 +1,11 @@
-"""Rebuild the main restaurant as a polished demo for presentations.
+"""Rebuild the main restaurant as a demo for presentations.
 
-Run with the app stopped:
+Run with the app stopped (reset-demo.bat does this for you):
     .\\backend\\venv\\Scripts\\python.exe .\\backend\\demo_data.py
 
-What it does
-- Copies the main database to backend/backups/before-demo/ first.
-- Keeps every sign-in (staff accounts, PIN users, sessions) and the audit history.
-- Replaces the menu, tables and all service history with a realistic restaurant:
-  three weeks of settled bills, kitchen timings, guest requests, feedback, rewards
-  and a lively "right now" floor (tables cooking, ready, asking for water or the bill).
-History is generated relative to the moment the script runs, so run it again
-on the morning of a presentation and "today" will be full again.
-
-Only the main restaurant is touched. Other restaurants have their own files.
+Backs up first, keeps all sign-ins, and replaces the menu, tables and history
+with three weeks of service plus a busy floor "right now". Dates are relative
+to when it runs, so run it again on the day of a demo.
 """
 import hashlib
 import json
@@ -165,7 +158,7 @@ def main():
         from dbcopy import export_to_sqlite
         export_to_sqlite(engine, backup_file)
     print(f"Backup saved: {backup_file}")
-    # Resets can run often: keep the first backup (the data from before the demo) and the newest five.
+    # Keep the first backup (pre-demo data) and the newest five.
     backups = sorted(backup_dir.glob("dinesync-*.db"))
     for old in backups[1:-5]:
         old.unlink()
@@ -173,7 +166,7 @@ def main():
     if IS_SQLITE:
         rebuild(db_path)
         return
-    # PostgreSQL: rebuild a working SQLite copy with the same code, then load it back in one transaction.
+    # PostgreSQL: build a SQLite copy, then load it back in one transaction.
     import shutil
     import tempfile
     from database import engine, make_engine
@@ -199,7 +192,7 @@ def rebuild(db_path):
     if cur.execute("SELECT 1 FROM sqlite_master WHERE name='sqlite_sequence'").fetchone():
         cur.execute("DELETE FROM sqlite_sequence WHERE name IN (%s)" % ",".join("?" * len(CLEARED)), CLEARED)
 
-    # --- restaurant settings ---
+    # Restaurant settings
     now_local = datetime.now(PKT)
     cur.execute("""UPDATE restaurant_config SET restaurant_name=?, owner_name=?, owner_phone=?, subscription_tier='ENTERPRISE',
                    subscription_status='ACTIVE', monthly_fee_pkr=9500, billing_cycle_end=?, cash_tax_rate=5, card_tax_rate=16,
@@ -210,7 +203,7 @@ def rebuild(db_path):
                  (now_local + timedelta(days=30)).strftime("%Y-%m-%d")))
     cfg_cash, cfg_card = 5.0, 16.0
 
-    # --- menu ---
+    # Menu
     menu = []
     for i, m in enumerate(MENU, start=1):
         (name, name_ur, cat, price, station, photo, portion, portion_ur, desc, desc_ur, mods, tags, allergens, weight) = m
@@ -223,7 +216,7 @@ def rebuild(db_path):
         menu.append({"id": i, "name": name, "name_ur": name_ur, "price": float(price), "mods": mods,
                      "cat": cat, "weight": weight, "available": stock > 0})
 
-    # --- tables (keep existing row ids so printed QR keys still match) ---
+    # Tables (keep row ids so printed QR codes still work)
     existing = {n: tid for tid, n in cur.execute("SELECT id, table_number FROM restaurant_tables")}
     for number, seats, section, x, y in TABLES:
         pin = f"{RNG.randint(1000, 9999)}"
@@ -321,7 +314,7 @@ def rebuild(db_path):
                     (counters["receipt"], sid, json.dumps(receipt, ensure_ascii=False)))
         return sid, orders, (closed, calc["total_amount"], counters["receipt"])
 
-    # --- three weeks of settled service ---
+    # Three weeks of past service
     cutoff = now_local - timedelta(minutes=50)
     today = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
     settled = []
@@ -331,7 +324,7 @@ def rebuild(db_path):
         count = RNG.randint(24, 34) if busy else RNG.randint(14, 22)
         for _ in range(count):
             if days_ago == 0:
-                # Today always looks like a good service so far, whatever time the script runs.
+                # Today always looks like a busy service.
                 window_start = min(day.replace(hour=11, minute=30), cutoff - timedelta(hours=3))
                 start = window_start + (cutoff - window_start) * RNG.random()
             elif RNG.random() < 0.35:
@@ -345,14 +338,14 @@ def rebuild(db_path):
             for _ in range(n_rounds):
                 plan.append((offset, "SERVED", RNG.uniform(8, 22) + (4 if busy else 0)))
                 offset += RNG.uniform(20, 40)
-            # Longest possible visit: last round, its preparation, serving, then up to 30 min to pay.
+            # Longest visit: last round, cooking, serving, then up to 30 min to pay.
             if start + timedelta(minutes=plan[-1][0] + plan[-1][2] + 4 + 30) > now_local - timedelta(minutes=5):
                 continue
             sid, orders, (closed, total, rid) = add_session(RNG.choice(keep), start, plan)
             settled.append((sid, start, closed, total, rid, orders))
 
     # Guest requests, feedback, journeys, rewards and refunds for history.
-    # Comments are dealt from a shuffled deck per rating, so neighbouring cards rarely repeat.
+    # Shuffle comments per rating so nearby cards rarely repeat.
     decks = {}
 
     def next_comment(rating):
@@ -379,7 +372,7 @@ def rebuild(db_path):
             member = RNG.choice(member_hashes)
             cur.execute("INSERT OR IGNORE INTO loyalty_members (token_hash, created_at) VALUES (?,?)", (member, str(utc(start))))
             cur.execute("INSERT INTO loyalty_visits (session_id, member_hash, created_at) VALUES (?,?,?)", (sid, member, str(utc(closed))))
-    # Visitors who looked at the menu but did not order (keeps the funnel honest)
+    # Visitors who looked at the menu but didn't order
     for n in range(60):
         at = now_local - timedelta(days=RNG.uniform(0, 20), hours=RNG.uniform(0, 4))
         cart = at + timedelta(minutes=3) if RNG.random() < 0.35 else None
@@ -399,7 +392,7 @@ def rebuild(db_path):
                     (rid, amount, reason, str(utc(closed + timedelta(minutes=5)))))
         cur.execute("UPDATE receipt_records SET refunded_amount=? WHERE id=?", (amount, rid))
 
-    # --- the floor right now ---
+    # The floor right now
     live = [
         # table, minutes ago seated, rounds (offset from seat, status, prep), alert
         (1, 38, [(2, "SERVED", 14), (30, "COOKING", 0)], None),
@@ -416,7 +409,7 @@ def rebuild(db_path):
             cur.execute("INSERT INTO service_requests (table_number, kind, created_at, resolved_at) VALUES (?,?,?,NULL)",
                         (table_no, alert, str(utc(now_local - timedelta(minutes=2)))))
 
-    # --- recent notifications for the bell ---
+    # Recent notifications
     notes = [
         (3, "ORDER_CREATED", "New order from Table 3", "A guest sent a new order from the table QR.", 5),
         (7, "GUEST_ALERT", "Water Requested", "Table 7 asked for water.", 2),

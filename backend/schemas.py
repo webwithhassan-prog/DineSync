@@ -4,16 +4,6 @@ from pydantic import BaseModel, Field, field_validator
 from menu_validation import photo
 
 
-class UserOut(BaseModel):
-    id: int
-    name: str
-    role: str
-    pin_code: str
-
-    class Config:
-        from_attributes = True
-
-
 class MenuDetails(BaseModel):
     name_ur: str = Field(default="", max_length=120)
     description: str = Field(default="", max_length=1500)
@@ -93,14 +83,13 @@ class RestockRequest(BaseModel):
     qty: int = Field(default=15, gt=0, le=1_000_000, strict=True)
 
 
-
 class OrderItemSchema(BaseModel):
     item_id: int
     name: str
     price: float = Field(ge=0, allow_inf_nan=False)
     qty: int = Field(gt=0, le=1000, strict=True)
     modifiers: List[str] = Field(default_factory=list, max_length=30)
-    # Free-text request for the kitchen, e.g. "no onions". Never affects price or stock.
+    # Free-text note for the kitchen, e.g. "no onions". Never changes the price.
     note: str = Field(default="", max_length=140)
 
     _clean_modifiers = field_validator("modifiers")(MenuDetails.clean_labels)
@@ -108,7 +97,7 @@ class OrderItemSchema(BaseModel):
     @field_validator("note")
     @classmethod
     def clean_note(cls, value: str) -> str:
-        # One tidy line: drop control characters and collapse runs of whitespace.
+        # Strip control characters and squeeze whitespace.
         return " ".join("".join(ch if ch.isprintable() else " " for ch in value).split())
 
 
@@ -182,7 +171,7 @@ class TableCreate(BaseModel):
 class TableUpdate(BaseModel):
     capacity: Optional[int] = Field(default=None, ge=1, le=100)
     section: Optional[str] = Field(default=None, min_length=1, max_length=50)
-    # A table code is always four digits, like the ones the server generates.
+    # Table codes are always four digits.
     active_pin: Optional[str] = Field(default=None, pattern=r"^\s*\d{4}\s*$")
     status: Optional[Literal["FREE", "OCCUPIED", "NEEDS_WATER", "NEEDS_NAPKINS", "NEEDS_WAITER", "BILL_REQUESTED"]] = None
     pos_x: Optional[int] = Field(default=None, ge=0, le=10_000)
@@ -202,13 +191,6 @@ class NotificationOut(BaseModel):
         from_attributes = True
 
 
-class NotificationCreate(BaseModel):
-    type: str
-    title: str
-    message: str
-    table_number: Optional[int] = None
-
-
 class VerifyPinRequest(BaseModel):
     pin: str = Field(default="", max_length=10)
     qr_token: str = Field(default="", max_length=80)
@@ -222,20 +204,6 @@ class CheckoutRequest(BaseModel):
     expected_session_id: int = Field(gt=0)
     payment_method: str  # CASH, CARD
     override_tax_rate: Optional[float] = Field(default=None, ge=0, le=100, allow_inf_nan=False)
-
-
-class ReceiptOut(BaseModel):
-    receipt_id: str
-    table_number: int
-    session_id: int
-    payment_method: str
-    subtotal: float
-    tax_rate: float
-    tax_amount: float
-    total_amount: float
-    created_at: datetime
-    closed_at: datetime
-    orders: List[Any]
 
 
 class DailyStatsOut(BaseModel):
@@ -271,7 +239,7 @@ class PreferencesUpdate(BaseModel):
 class TaxConfigUpdate(BaseModel):
     cash_tax_rate: float = Field(ge=0, le=100, allow_inf_nan=False)
     card_tax_rate: float = Field(ge=0, le=100, allow_inf_nan=False)
-    # Omitted = leave unchanged (previously an omitted service charge was silently reset to 0).
+    # Missing means unchanged.
     service_charge_rate: Optional[float] = Field(default=None, ge=0, le=100, allow_inf_nan=False)
     require_table_code: Optional[bool] = None
 
@@ -355,16 +323,6 @@ class UpdateClientRequest(BaseModel):
     billing_cycle_end: Optional[str] = Field(default=None, max_length=20)
 
     _upper_choices = field_validator("tier", "status", mode="before")(_upper)
-
-
-class StateResponse(BaseModel):
-    tables: List[RestaurantTableOut]
-    active_sessions: List[TableSessionOut]
-    active_orders: List[OrderOut]
-    menu_items: List[MenuItemOut]
-    daily_stats: DailyStatsOut
-    config: Optional[RestaurantConfigOut] = None
-
 
 
 class LoginRequest(BaseModel):

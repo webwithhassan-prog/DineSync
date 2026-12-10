@@ -1,7 +1,5 @@
-# Creates (once) and starts the local PostgreSQL database for DineSync, in Docker Desktop.
-#   .\setup-postgres.ps1        Safe to run again: an existing database is only started, never replaced.
-# The database listens on this computer only (127.0.0.1:5432). Its password is generated here and kept
-# only in backend\.env (DATABASE_URL). Data lives in the Docker volume "dinesync-pgdata".
+# Creates (first time) and starts the local PostgreSQL database in Docker.
+# Safe to rerun. Listens on 127.0.0.1:5432; the password is kept in backend\.env.
 $ErrorActionPreference = 'Stop'
 $container = 'dinesync-postgres'
 $volume = 'dinesync-pgdata'

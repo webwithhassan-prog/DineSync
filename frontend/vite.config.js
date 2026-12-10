@@ -2,7 +2,7 @@ import os from 'node:os'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// This computer's Wi-Fi/LAN address, so a table QR made on localhost still opens on a phone.
+// This computer's Wi-Fi address, so QR codes made on localhost work on phones.
 const lanAddress = () => {
   const found = []
   for (const [name, addresses] of Object.entries(os.networkInterfaces())) {

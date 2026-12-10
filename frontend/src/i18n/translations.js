@@ -128,7 +128,7 @@ export const translations = {
 };
 
 // Item Name Translations
-export const itemTranslations = {
+const itemTranslations = {
   "Loaded Peri Fries": { ur: "لوڈڈ پیری فرائز" },
   "Dynamite Prawns": { ur: "ڈائنامائیٹ پرانز" },
   "Garlic Bread Supreme": { ur: "گارلک بریڈ سپریم" },
@@ -145,7 +145,7 @@ export const itemTranslations = {
 };
 
 // Modifier Translations
-export const modifierTranslations = {
+const modifierTranslations = {
   "Extra Spicy": "تیز مصالحہ",
   "No Mayo": "بغیر مایونیز",
   "Extra Cheese": "اضافی چیز",

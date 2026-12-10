@@ -3,12 +3,9 @@
 Run with DineSync stopped, after setup-postgres.ps1 has put the PostgreSQL address in backend\\.env:
     .\\backend\\venv\\Scripts\\python.exe .\\backend\\move_to_postgres.py [--source PATH] [--replace]
 
-- The main restaurant (backend\\dinesync.db) goes to the "public" schema; each restaurants\\restaurant-N.db
-  goes to its own schema, restaurant_N.
-- The SQLite files are only read, never changed, so switching back is just removing DATABASE_URL from
-  backend\\.env.
-- Refuses to write over a PostgreSQL database that already has data, unless --replace is given.
-- Every table's row count is compared after the copy.
+- The main restaurant goes to the "public" schema, restaurant-N.db to restaurant_N.
+- The SQLite files are only read, so you can switch back by removing DATABASE_URL.
+- Won't overwrite existing data unless --replace is given. Row counts are checked.
 """
 import argparse
 import re

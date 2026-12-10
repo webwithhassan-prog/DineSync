@@ -5,7 +5,7 @@ from models import User, MenuItem, RestaurantTable, TableSession, Order, Restaur
 
 
 def seed_database(db: Session):
-    # Fresh installations are empty. Sample dishes and sales are explicit opt-in.
+    # New installs start empty; sample data is opt-in.
     if os.getenv("DINESYNC_DEMO_DATA", "0") != "1":
         if not db.query(RestaurantConfig).first():
             db.add(RestaurantConfig(restaurant_name="My Restaurant", owner_name="Owner", owner_phone="", cash_tax_rate=0, card_tax_rate=0, monthly_fee_pkr=0, billing_cycle_end=""))
@@ -42,7 +42,7 @@ def seed_database(db: Session):
     db.add_all(staff_members)
     db.commit()
 
-    # 2. Menu Items (12 realistic items with Unsplash images & rich modifiers)
+    # 2. Menu items
     menu_items_data = [
         # Starters
         {
@@ -204,7 +204,7 @@ def seed_database(db: Session):
         tables.append(table)
     db.commit()
 
-    # 4. Pre-open Table 2 with active session and 2 orders for instant demo magic
+    # 4. Open table 2 with two orders
     table_2 = next(t for t in tables if t.table_number == 2)
     session_2 = TableSession(
         table_id=table_2.id,

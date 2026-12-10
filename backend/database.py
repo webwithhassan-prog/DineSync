@@ -8,9 +8,9 @@ load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 DEFAULT_DB_PATH = os.path.join(BASE_DIR, "dinesync.db")
-# SQLite (a file, no server) by default. Set DATABASE_URL to postgresql+psycopg://... to use PostgreSQL.
+# SQLite by default; set DATABASE_URL to use PostgreSQL.
 DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{DEFAULT_DB_PATH}")
-# Hosting providers (Render, Heroku...) hand out postgres:// or postgresql:// addresses; use the psycopg driver for them.
+# Hosts like Render give postgres:// URLs; switch them to the psycopg driver.
 for _prefix in ("postgres://", "postgresql://"):
     if DATABASE_URL.startswith(_prefix):
         DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL[len(_prefix):]
@@ -24,7 +24,7 @@ def make_engine(url, schema=None):
 
         @event.listens_for(new_engine, "connect")
         def set_sqlite_pragma(dbapi_connection, connection_record):
-            # Write-Ahead Logging lets the screens read while an order is being written.
+            # WAL mode lets screens read while an order is being written.
             cursor = dbapi_connection.cursor()
             cursor.execute("PRAGMA journal_mode=WAL")
             cursor.execute("PRAGMA synchronous=NORMAL")
@@ -44,14 +44,14 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()
 
-# One database (SQLite) or schema (PostgreSQL) per restaurant. Context is propagated to FastAPI worker threads.
+# One database (SQLite) or schema (PostgreSQL) per restaurant.
 actor_context = ContextVar("actor", default="system")
 restaurant_context = ContextVar("restaurant", default="main")
 factory_context = ContextVar("session_factory", default=None)
 
 
 def local_folder(name):
-    """Default folder for restaurant files and backups: next to the SQLite file, or backend/ for PostgreSQL."""
+    """Folder for restaurant files and backups."""
     from pathlib import Path
     base = Path(engine.url.database).resolve().parent if IS_SQLITE else Path(BASE_DIR)
     return base / name

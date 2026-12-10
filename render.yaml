@@ -1,8 +1,5 @@
-# Render Blueprint for a TEST copy of DineSync (free plans).
-# In Render: New > Blueprint > pick this repository. It creates the API and the screens; the database is on Neon.
-# Free-plan limits: the API sleeps after ~15 minutes without visitors (first visit then takes up to a minute),
-# the database lives on Neon's free plan (set DATABASE_URL in Render), and the disk resets on every deploy (so the app's own
-# file backups are switched off here). For real service use a VPS (see deploy/).
+# Render Blueprint for a test copy of DineSync (free plan). The database is on Neon.
+# Free plan: the API sleeps when idle and the disk resets, so file backups are off.
 services:
   # FastAPI backend: orders, sign-ins, live updates (WebSockets).
   - type: web
@@ -16,10 +13,10 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: "3.14"
-      # Neon PostgreSQL (direct address, not the "-pooler" one). Set in Render's dashboard only, never in Git.
+      # Neon direct address (not -pooler). Set in Render only, never in Git.
       - key: DATABASE_URL
         sync: false
-      # The screens' public address (Render added the -b39r suffix when it created the site).
+      # Allowed screen addresses.
       - key: DINESYNC_CORS_ORIGINS
         value: https://dinesyncapp.store,https://www.dinesyncapp.store,https://dinesync-web-b39r.onrender.com
       - key: DINESYNC_ALLOW_LAN_ORIGINS
@@ -29,7 +26,7 @@ services:
       - key: DINESYNC_DEMO_DATA
         value: "0"
 
-  # React screens (guest menu, Cashier, Floor, Kitchen, Manage) as a static site.
+  # React screens as a static site.
   - type: web
     name: dinesync-web
     runtime: static
@@ -43,6 +40,6 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
-      # The backend's public address. Render's "host" reference gives the internal name, which browsers can't reach.
+      # Public backend address.
       - key: VITE_API_URL
         value: https://api.dinesyncapp.store

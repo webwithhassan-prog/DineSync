@@ -10,16 +10,6 @@ export function triggerHapticLight() {
   }
 }
 
-export function triggerHapticAlert() {
-  if (typeof window !== 'undefined' && 'navigator' in window && 'vibrate' in navigator) {
-    try {
-      navigator.vibrate(30);
-    } catch {
-      // Ignore
-    }
-  }
-}
-
 export function triggerHapticFeedback(intensity = 'light') {
   if (typeof window !== 'undefined' && 'navigator' in window && 'vibrate' in navigator) {
     try {

@@ -93,7 +93,7 @@ async def run_tests():
         joined = await call("POST", "/tables/91/verify-pin", json={"pin":pin})
         guest = joined["guest_token"]
         await call("POST", "/tables/91/verify-pin", 403, json={"pin":"wrong"})
-        # The table QR alone admits a guest while staff have the table open; the owner can require the code as well.
+        # QR alone works while the table is open; the owner can also require the code.
         qr91 = (await call("GET", "/tables/91/qr-token", role="ADMIN"))["qr_token"]
         assert (await call("GET", "/public/state?table_number=91"))["config"]["require_table_code"] is False
         assert (await call("POST", "/tables/91/verify-pin", json={"qr_token": qr91}))["guest_token"]
@@ -157,12 +157,12 @@ async def run_tests():
         await call("POST", f"/receipts/{rid}/refund", role="ADMIN", json=refund)
         assert len(await call("GET", "/refunds", role="ADMIN"))==1
         await call("POST", f"/receipts/{rid}/refund",409,role="ADMIN",json={**refund,"request_id":"refund-overflow-check","amount":101})
-        # A stale settlement replay must never close a newly opened table session.
+        # Replaying an old settlement must not close a new session.
         reopened = await call("POST", "/tables/91/open", role="WAITER")
         await call("POST", "/tables/91/checkout", role="ADMIN", json=checkout)
         with SessionLocal() as db:
             assert db.get(models.TableSession, reopened['session']['id']).is_open
-        # A free-text kitchen note is stored tidied, never changes the price, and is part of what was ordered.
+        # Kitchen notes are cleaned up, don't change the price, and count as part of the order.
         noted = {"ordered_by":"WAITER", "request_id":"order-note-check-12345", "items":[{**line, "note":"  no onions,\n less\tspicy  "}]}
         with_note = await call("POST", "/tables/91/orders", role="WAITER", json=noted)
         assert with_note["order"]["items"][0]["note"]=="no onions, less spicy" and with_note["order"]["round_total"]==100.25
@@ -191,7 +191,7 @@ async def run_tests():
         await call("GET", "/state",401,role="SECOND")
         await call("GET", "/receipts",role="SECOND",tenant=slug)
         assert len(await call("GET", "/receipts",role="SECOND",tenant=slug))==0
-        # Restaurant plan/status changes preserve its local profile and tax settings.
+        # Changing plan/status keeps the profile and tax settings.
         await call("PATCH", "/config/tax",role="SECOND",tenant=slug,json={"cash_tax_rate":7,"card_tax_rate":8,"service_charge_rate":2})
         await call("PATCH", f"/developer/clients/{tenant['id']}",role="DEVELOPER",json={"status":"SUSPENDED"})
         cfg=await call("GET", "/config",role="SECOND",tenant=slug)
@@ -223,7 +223,7 @@ async def run_tests():
         before=len(backup.inventory(slug)); backup.run_due(); assert len(backup.inventory(slug))==before
         checks+=1
         await call("GET", "/audit",role="ADMIN")
-        # Bad plan, status, fee and name values are refused instead of being stored.
+        # Bad plan, status, fee and name values are rejected.
         tid = tenant['id']
         for bad in ({"tier":"GOLD"}, {"status":"DELETED"}, {"monthly_fee_pkr":-1}, {"name":"   "}, {"owner_phone":"9"*41}):
             await call("PUT", f"/developer/clients/{tid}", 422, role="DEVELOPER", json=bad)
@@ -232,14 +232,14 @@ async def run_tests():
         await call("PATCH", f"/developer/clients/{tid}", 422, role="DEVELOPER", json={})
         await call("POST", "/developer/clients", 422, role="DEVELOPER", json={"name":"Bad fee","monthly_fee_pkr":-100})
         await call("POST", "/developer/clients", 422, role="DEVELOPER", json={"name":"Bad plan","tier":"GOLD"})
-        # A table code is four digits and a table status is one of the known values.
+        # Table codes are four digits; table status must be a known value.
         for bad in ({"active_pin":"12"}, {"active_pin":"abcd"}, {"active_pin":""}, {"status":"WEIRD"}, {"section":""}, {"pos_x":-1}):
             await call("PUT", "/tables/3", 422, role="ADMIN", json=bad)
         assert (await call("PUT", "/tables/3", role="ADMIN", json={"active_pin":"4821","capacity":6}))["active_pin"]=="4821"
-        # Clearing a request on a table with no visit leaves it free, not occupied.
+        # Clearing a request on a free table leaves it free.
         await call("POST", "/tables/3/clear-alert", role="WAITER")
         assert next(t for t in (await call("GET", "/state", role="ADMIN"))["tables"] if t["table_number"]==3)["status"]=="FREE"
-        # Saving tax rates without a service charge keeps the existing service charge.
+        # Saving tax rates without a service charge keeps the old one.
         await call("PATCH", "/config/tax", role="ADMIN", json={"cash_tax_rate":5,"card_tax_rate":16,"service_charge_rate":7})
         await call("PATCH", "/config/tax", role="ADMIN", json={"cash_tax_rate":5,"card_tax_rate":16})
         assert (await call("GET", "/config", role="ADMIN"))["service_charge_rate"]==7

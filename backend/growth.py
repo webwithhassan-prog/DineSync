@@ -131,7 +131,7 @@ def update_loyalty(payload: LoyaltyConfig, request: Request, db: Session = Depen
         raise HTTPException(422, "Enter a reward")
     cfg = config(db)
     # Preserve the rules guests joined under once visits have been earned.
-    # Serialize settings changes with the first claim before checking earned visits.
+    # Lock so a settings change can't race the first claim.
     db.query(models.RestaurantConfig).filter_by(id=cfg.id).update({models.RestaurantConfig.id: cfg.id}, synchronize_session=False)
     db.refresh(cfg)
     if db.query(models.LoyaltyVisit).first() and (payload.target != cfg.loyalty_target or payload.reward.strip() != cfg.loyalty_reward):

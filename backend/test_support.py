@@ -1,10 +1,8 @@
 """Shared setup for the check suites: which database they run against.
 
-By default each run uses fresh SQLite files in a temporary folder. To run the same checks on PostgreSQL, set
-DINESYNC_TEST_DATABASE_URL to a PostgreSQL address whose user may create databases, for example the local one:
-    $env:DINESYNC_TEST_DATABASE_URL = (Get-Content backend\\.env | Select-String '^DATABASE_URL=').Line.Split('=',2)[1]
-Each run then creates its own throwaway database (dinesync_check_<random>) and drops it at the end.
-The real database is never touched.
+By default each run uses fresh SQLite files in a temp folder. Set DINESYNC_TEST_DATABASE_URL
+to a PostgreSQL address to run on PostgreSQL instead: each run creates a throwaway database
+and drops it afterwards. The real database is never touched.
 """
 import atexit
 import os

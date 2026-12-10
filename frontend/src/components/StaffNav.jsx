@@ -20,7 +20,7 @@ export default function StaffNav() {
   const [user, setUser] = useState(staffUser);
   const [signingOut, setSigningOut] = useState(false);
   useEffect(() => { const update = () => setUser(staffUser()); window.addEventListener('dinesync-auth', update); return () => window.removeEventListener('dinesync-auth', update); }, []);
-  // Name the browser tab after the screen, so several open staff tabs are easy to tell apart.
+  // Title the tab after the screen so staff tabs are easy to tell apart.
   useEffect(() => {
     if (!user || pathname.startsWith('/table/')) return;
     const label = links.find(link => link[0] === pathname)?.[1];

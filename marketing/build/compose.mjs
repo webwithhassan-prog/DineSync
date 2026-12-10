@@ -1,5 +1,5 @@
-// Turns each scene in scenes.mjs into a 1080x1920 picture (./frames/<video>-NN.png).
-// Needs a Chromium browser started with --remote-debugging-port=9333 and an internet connection for the fonts.
+// Turns each scene in scenes.mjs into a 1080x1920 frame in ./frames.
+// Needs Chromium with --remote-debugging-port=9333 and internet for fonts.
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

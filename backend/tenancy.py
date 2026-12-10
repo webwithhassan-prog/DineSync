@@ -1,4 +1,4 @@
-"""Restaurant routing: one SQLite file or one PostgreSQL schema per restaurant. IDs come only from the platform directory."""
+"""Routes each request to its restaurant: one SQLite file or PostgreSQL schema each."""
 import os
 import re
 from pathlib import Path
@@ -38,7 +38,7 @@ def get_factory(slug):
         return factory
 
 def schema_name(slug):
-    """PostgreSQL schema of a restaurant: restaurant-3 -> restaurant_3. The slug is validated before this is called."""
+    """restaurant-3 -> restaurant_3"""
     return slug.replace("-", "_")
 
 

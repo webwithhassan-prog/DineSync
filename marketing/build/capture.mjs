@@ -1,7 +1,7 @@
-// Captures sharp phone-sized screens of a DEMO copy of DineSync for the videos.
-// Needs: the demo app on APP/API below, a Chromium browser started with --remote-debugging-port=9333,
-// and DEMO_CREDENTIALS pointing at a JSON file {"password": "..."} for the demo accounts.
-// Never point this at a restaurant with real data: it opens tables, places orders and settles bills.
+// Captures phone-sized screenshots of a DEMO copy of DineSync for the videos.
+// Needs the demo app running, Chromium with --remote-debugging-port=9333
+// and DEMO_CREDENTIALS pointing to {"password": "..."}.
+// Never use it on real data: it places orders and settles bills.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -15,7 +15,7 @@ const TABLE = 5;
 fs.mkdirSync(OUT, { recursive: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// ---------- demo server helpers ----------
+// Demo server helpers
 const logins = {};
 async function login(role) {
   if (!logins[role]) {
@@ -34,7 +34,7 @@ async function api(method, url, role, body, headers = {}) {
   return data;
 }
 
-// ---------- browser helpers (Chrome DevTools Protocol, no dependencies) ----------
+// Browser helpers (Chrome DevTools Protocol)
 const target = await (await fetch(`${CDP}/json/new?about:blank`, { method: 'PUT' })).json();
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
@@ -75,7 +75,7 @@ async function signIn(role) {
   await js(`sessionStorage.setItem('dinesync_token',${JSON.stringify(data.token)});sessionStorage.setItem('dinesync_user',${JSON.stringify(JSON.stringify(data))});`);
 }
 
-// ---------- prepare a tidy demo restaurant ----------
+// Prepare a tidy demo restaurant
 const start = await api('GET', '/state', 'ADMIN');
 for (const order of start.active_orders || []) {
   for (const status of ['COOKING', 'READY', 'SERVED']) await api('PATCH', `/orders/${order.id}/status`, 'ADMIN', { status }).catch(() => {});
@@ -88,7 +88,7 @@ const pin = opened.active_pin, sessionId = opened.session.id;
 const qr = (await api('GET', `/tables/${TABLE}/qr-token`, 'ADMIN')).qr_token;
 const guestUrl = `/table/${TABLE}?restaurant=main&qr=${encodeURIComponent(qr)}`;
 
-// ---------- public pages ----------
+// Public pages
 await goto('/');
 await js(`localStorage.setItem('dinesync_lang','en')`);
 await shot('home');
@@ -97,7 +97,7 @@ await shot('pricing');
 await goto('/staff?restaurant=main');
 await shot('signin');
 
-// ---------- owner setup ----------
+// Owner setup
 await signIn('ADMIN');
 await goto('/manage?restaurant=main&section=Setup');
 await scrollToText('^Restaurant$', 150); await shot('setup');
@@ -112,7 +112,7 @@ await type('input[placeholder*="192.168"]', '192.168.1.20:5173');
 await click(`^T${TABLE}$`, { wait: 1200 });
 await shot('qr');
 
-// ---------- guest orders ----------
+// Guest orders
 await goto(guestUrl);
 await shot('guest-home');
 await scrollToText('On the menu', 20); await shot('guest-menu');
@@ -127,7 +127,7 @@ await click('^.*Add Chicken Malai Boti');
 await click('Add for PKR', { optional: true });
 await hideToasts();
 await click('Review your order', { wait: 1200 });
-// With "Guests need a table code" off (the default), the QR of an open table connects in one tap.
+// With the table code off (default), an open table's QR connects in one tap.
 if (await js(`!!document.querySelector('[role=dialog] input')`)) await type('[role=dialog] input', pin);
 await shot('guest-code');
 await click('^Connect', { wait: 1800 });
@@ -137,7 +137,7 @@ await click('Send order to kitchen', { wait: 2500 });
 await hideToasts();
 await shot('guest-status');
 
-// ---------- floor and kitchen ----------
+// Floor and kitchen
 await signIn('WAITER');
 await goto('/waiter?restaurant=main');
 await scrollToText(`^Table ${TABLE}$`, 260); await shot('floor');
@@ -150,7 +150,7 @@ await goto(guestUrl);
 await click('Your orders & bill', { wait: 1200 });
 await shot('guest-ready');
 
-// ---------- cashier ----------
+// Cashier
 const live = await api('GET', '/state', 'ADMIN');
 for (const order of live.active_orders.filter(o => o.session_id === sessionId)) await api('PATCH', `/orders/${order.id}/status`, 'WAITER', { status: 'SERVED' });
 await signIn('ADMIN');
@@ -170,7 +170,7 @@ await scrollToText('Reporting period', 40); await shot('insights');
 await goto('/manage?restaurant=main&section=Backups');
 await scrollToText('backup', 120); await shot('backups');
 
-// ---------- several restaurants ----------
+// Several restaurants
 await signIn('DEVELOPER');
 await goto('/developer?restaurant=main');
 await shot('restaurants');

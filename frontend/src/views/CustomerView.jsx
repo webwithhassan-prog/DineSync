@@ -15,7 +15,7 @@ const EMPTY_MENU = [];
 
 const read = (key, fallback) => { try { const value = JSON.parse(localStorage.getItem(scopedKey(key))); return value ?? fallback; } catch { return fallback; } };
 const save = (key, value) => { try { localStorage.setItem(scopedKey(key), JSON.stringify(value)); } catch { /* Device storage may be disabled. */ } };
-// Whole rupees stay whole; anything with paisa always shows two decimals (1,368.80, not 1,368.8).
+// Whole rupees stay whole; otherwise show two decimals.
 const currency = value => { const n = Math.round(Number(value || 0) * 100) / 100; const d = Number.isInteger(n) ? 0 : 2; return `PKR ${n.toLocaleString('en-PK', { minimumFractionDigits: d, maximumFractionDigits: d })}`; };
 const label = { PENDING: 'Received by kitchen', COOKING: 'Being prepared', READY: 'Ready to serve', SERVED: 'Served. Enjoy!' };
 
@@ -72,8 +72,7 @@ export default function CustomerView() {
     try { await verifyPin(table, pin, new URLSearchParams(window.location.search).get('qr') || ''); await refreshState(); setPin(''); showToast(t('You are connected to your table')); return true; }
     catch (e) { setError(translateGuestError(e.message,lang)); return false; } finally { setBusy(false); }
   };
-  // The table QR alone admits a guest on Lite, and on other plans unless the restaurant requires the table code.
-  // Skip the code dialog in those cases; it still appears if the QR is refused.
+  // Skip the code dialog when the QR alone is enough; it still shows if refused.
   const liteQr = (config.subscription_tier === 'LITE' || config.require_table_code === false) && !!new URLSearchParams(window.location.search).get('qr');
   const connect = async () => { if (liteQr && !busy && await join()) return; setDialog('join'); };
   const submit = async () => {

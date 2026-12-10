@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Starts DineSync on Linux/macOS. Phones on the same network can connect unless DINESYNC_HOST=127.0.0.1.
-# Set DINESYNC_DEV=1 for developer mode with live reload (not for service).
+# Starts DineSync on Linux/macOS.
+# DINESYNC_HOST=127.0.0.1 for this computer only; DINESYNC_DEV=1 for live reload.
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$DIR"

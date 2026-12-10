@@ -6,12 +6,11 @@ export const getRestaurant = () => {
   return selected || sessionStorage.getItem('active_restaurant') || 'main';
 };
 export const scopedKey = (key) => `${getRestaurant()}:${key}`;
-export const guestToken = (table) => sessionStorage.getItem(scopedKey(`guest_token_${table}`)) || '';
+const guestToken = (table) => sessionStorage.getItem(scopedKey(`guest_token_${table}`)) || '';
 export const staffUser = () => { try { return JSON.parse(sessionStorage.getItem('dinesync_user')); } catch { return null; } };
-export const errorMessage = (error) => error.response?.data?.detail || error.message || 'Please try again.';
 
-// Dynamically determine host so it works seamlessly on localhost and over LAN Wi-Fi
-export const getApiBaseUrl = () => {
+// Work out the API host so it works on localhost and over Wi-Fi.
+const getApiBaseUrl = () => {
   const configured = import.meta.env.VITE_API_URL;
   if (configured) return (/^https?:\/\//.test(configured) ? configured : `https://${configured}`).replace(/\/$/, '');
   const url = new URL(window.location.origin);
@@ -44,13 +43,13 @@ api.interceptors.request.use((config) => {
 });
 api.interceptors.response.use(response => response, error => {
   const detail = error.response?.data?.detail;
-  // Name the field a validation message is about, so "String should have at least 12 characters" is not left unexplained.
+  // Say which field a validation message is about.
   if (Array.isArray(detail)) error.response.data.detail = detail.map(x => {
     const field = Array.isArray(x.loc) ? x.loc[x.loc.length - 1] : '';
     return typeof field === 'string' && field && field !== 'body' ? `${field.replace(/_/g, ' ')}: ${x.msg}` : x.msg;
   }).join('; ');
   if (error.response?.data?.detail) error.message = error.response.data.detail;
-  // No reply at all (Wi-Fi drop or timeout): replace the library's raw "Network Error".
+  // No reply (Wi-Fi drop or timeout): replace the raw "Network Error".
   if (!error.response && error.code !== 'ERR_CANCELED') error.message = 'No connection to the restaurant. Check your Wi-Fi and try again.';
   if (error.response?.status === 401 && error.config?.url !== '/auth/login') {
     sessionStorage.removeItem('dinesync_token'); sessionStorage.removeItem('dinesync_user');
@@ -63,11 +62,6 @@ export const fetchState = async () => {
   const table = window.location.pathname.match(/^\/table\/(\d+)/)?.[1];
   if (!table && !sessionStorage.getItem('dinesync_token')) return { tables: [], menu_items: [], active_sessions: [], active_orders: [], notifications: [], daily_stats: {} };
   const res = table ? await api.get('/public/state', { params: { table_number: table }, headers: { 'X-Guest-Token': guestToken(table) } }) : await api.get('/state');
-  return res.data;
-};
-
-export const fetchTableSession = async (tableNumber) => {
-  const res = await api.get(`/tables/${tableNumber}/session`);
   return res.data;
 };
 
@@ -95,7 +89,7 @@ export const clearAlert = async (tableNumber) => {
 export const createOrder = async (tableNumber, payload) => {
   const storageKey = scopedKey(`pending_order_${tableNumber}_${payload.ordered_by || 'GUEST'}`);
   const previousKey = scopedKey(`pending_order_${tableNumber}`);
-  // Names, prices and consent are not order intent. The server owns dish prices.
+  // Send only what was ordered; the server sets the prices.
   const intent = value => JSON.stringify({ ordered_by: value.ordered_by || 'GUEST', items: value.items.map(item => ({ item_id: item.item_id, qty: item.qty, modifiers: [...new Set(item.modifiers || [])].sort(), ...((item.note || '').trim() ? { note: item.note.trim() } : {}) })) });
   const fingerprint = intent(payload);
   let pending;
@@ -126,7 +120,7 @@ export const createOrder = async (tableNumber, payload) => {
   let res;
   try { res = await api.post(`/tables/${tableNumber}/orders`, { ...payload, request_id: pending.id }); }
   catch (error) {
-    // Keep uncertain network/server failures pending; explicit validation rejections can be edited.
+    // Keep unclear failures pending; clear rejections can be edited.
     if ([400,404,409,422,429].includes(error.response?.status)) sessionStorage.removeItem(storageKey);
     throw error;
   }
@@ -175,11 +169,6 @@ export const checkoutTable = async (tableNumber, paymentMethod, overrideTaxRate 
   return res.data;
 };
 
-export const fetchConfig = async () => {
-  const res = await api.get('/config');
-  return res.data;
-};
-
 export const updateSubscriptionTier = async (tier) => {
   const res = await api.patch('/config/tier', { tier });
   return res.data;
@@ -195,43 +184,7 @@ export const updatePreferences = async (prefs) => {
   return res.data;
 };
 
-export const fetchDeveloperOverview = async () => {
-  const res = await api.get('/developer/overview');
-  return res.data;
-};
-
-export const updateDeveloperSubscription = async (data) => {
-  const res = await api.patch('/developer/subscription', data);
-  return res.data;
-};
-
-export const onboardDeveloperClient = async (data) => {
-  const res = await api.post('/developer/clients', data);
-  return res.data;
-};
-
-export const updateDeveloperClient = async (clientId, data) => {
-  const res = await api.patch(`/developer/clients/${clientId}`, data);
-  return res.data;
-};
-
-export const updateDeveloperClientFull = async (clientId, data) => {
-  const res = await api.put(`/developer/clients/${clientId}`, data);
-  return res.data;
-};
-
-export const deleteDeveloperClient = async (clientId) => {
-  const res = await api.delete(`/developer/clients/${clientId}`);
-  return res.data;
-};
-
-export const switchActiveTenant = async (clientId) => {
-  const res = await api.post(`/developer/switch-active-tenant/${clientId}`);
-  window.location.assign(res.data.path);
-  return res.data;
-};
-
-// --- Table Management API ---
+// Tables
 export const createTable = async (data) => {
   const res = await api.post('/tables', data);
   return res.data;
@@ -244,12 +197,6 @@ export const updateTable = async (tableNumber, data) => {
 
 export const deleteTable = async (tableNumber) => {
   const res = await api.delete(`/tables/${tableNumber}`);
-  return res.data;
-};
-
-// --- Notification Center API ---
-export const fetchNotifications = async (limit = 50, offset = 0) => {
-  const res = await api.get('/notifications', { params: { limit, offset } });
   return res.data;
 };
 

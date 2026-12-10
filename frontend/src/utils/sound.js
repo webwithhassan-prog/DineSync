@@ -1,10 +1,9 @@
-// Pure Web Audio API Acoustic Synthesizer - Zero External Assets!
-// Generates warm, tactile acoustic feedback using oscillators and gain envelopes.
+// Small UI sounds made with the Web Audio API (no audio files).
 
 let audioCtx = null;
 let soundMuted = false;
 
-// Initialize mute state from localStorage
+// Remembered mute setting
 try {
   soundMuted = localStorage.getItem('dinesync_sound_muted') === 'true';
 } catch {
@@ -15,7 +14,7 @@ export function isSoundMuted() {
   return soundMuted;
 }
 
-export function setSoundMuted(muted) {
+function setSoundMuted(muted) {
   soundMuted = Boolean(muted);
   try {
     localStorage.setItem('dinesync_sound_muted', String(soundMuted));
@@ -45,38 +44,7 @@ function getAudioContext() {
   }
 }
 
-/**
- * 1. Woodblock Pop: 45ms pitch envelope (320Hz -> 580Hz)
- * Plays on adding/removing items in the cart.
- */
-export function playPop() {
-  try {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(320, now);
-    osc.frequency.exponentialRampToValueAtTime(580, now + 0.045);
-
-    gain.gain.setValueAtTime(0.22, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
-
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-
-    osc.start(now);
-    osc.stop(now + 0.045);
-  } catch {}
-}
-
-/**
- * 2. Harmonic Fifth Chime: (523.25Hz C5 -> 783.99Hz G5)
- * Plays when a new order hits the Kitchen KDS or changes station.
- */
+// Two-note chime: a new order reached the kitchen.
 export function playChime() {
   try {
     const ctx = getAudioContext();
@@ -111,11 +79,8 @@ export function playChime() {
   } catch {}
 }
 
-/**
- * 3. Crisp Desk Bell: (1046.5Hz C6 with resonant harmonic decay)
- * Plays when a customer calls for Water, Napkins, or Bill.
- */
-export function playBell() {
+// Desk bell: a guest called for water, napkins or the bill.
+function playBell() {
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
@@ -145,11 +110,8 @@ export function playBell() {
   } catch {}
 }
 
-/**
- * 4. Metallic Cashier Arpeggio: (880Hz -> 1318Hz -> 1760Hz)
- * Plays on checkout settlement, cash/card payment, or receipt print.
- */
-export function playKaching() {
+// Rising three notes: a bill was paid.
+function playKaching() {
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
@@ -183,11 +145,7 @@ export const playKitchenChime = playChime;
 export const playWaiterAlertChime = playBell;
 export const playSuccessChime = playKaching;
 
-/**
- * 5. Delayed Urgent Alert Ring:
- * Distinct dual-tone high-urgency ring (988Hz & 659Hz repeating: beep-boop beep-boop)
- * Plays when an alert or kitchen ticket is untouched/delayed for 1-2 minutes.
- */
+// Urgent two-tone ring: a request or ticket has waited 1-2 minutes.
 export function playDelayedAlertAlarm() {
   try {
     const ctx = getAudioContext();

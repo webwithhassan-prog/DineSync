@@ -1,8 +1,6 @@
-"""Copy every DineSync table from one database to another (SQLite <-> PostgreSQL).
+"""Copy every DineSync table between databases (SQLite <-> PostgreSQL).
 
-Used for PostgreSQL backups (each snapshot is a self-contained SQLite file, so the existing
-backup list, checks and copies to an external drive keep working), for the demo reset, and for
-moving an existing SQLite installation to PostgreSQL (move_to_postgres.py).
+Used for PostgreSQL backups, the demo reset and move_to_postgres.py.
 """
 from contextlib import closing
 import sqlite3
@@ -30,8 +28,8 @@ def row_counts(engine):
 
 
 def copy_all(source, target):
-    """Replace everything in target with the rows in source. One transaction on the target: all or nothing.
-    Columns the source does not have yet (an older database) get the model's default."""
+    """Replace everything in target with source, in one transaction.
+    Columns missing from an older source get their default."""
     source_info = inspect(source)
     present = set(source_info.get_table_names())
     Base.metadata.create_all(target)

@@ -20,7 +20,7 @@ import { triggerHapticLight, triggerHapticFeedback } from '../utils/haptics';
 import { alertLabel } from '../utils/alerts';
 import NoteChips from '../components/NoteChips';
 
-// Tables without a saved spot are laid out in rows of four, far enough apart that cards never overlap.
+// Tables without a saved spot go in rows of four.
 const FLOOR_COLUMNS = 4;
 const defaultPosition = (index) => ({ x: 20 + (index % FLOOR_COLUMNS) * 200, y: 30 + Math.floor(index / FLOOR_COLUMNS) * 260 });
 const FLOOR_KEY = 'dinesync_floor_positions_v2';
@@ -28,7 +28,7 @@ const FLOOR_KEY = 'dinesync_floor_positions_v2';
 export default function WaiterView() {
   const { state, refreshState, showToast, currentTier, changeTier, delayedItems } = useDineSync();
 
-  // View Mode: 'FLOOR' (Floor plan - Enterprise) vs 'GRID' (Table view - Pro & Enterprise)
+  // View mode: 'FLOOR' (Enterprise) or 'GRID' (Pro and Enterprise)
   const [viewMode, setViewMode] = useState('GRID');
 
   useEffect(() => {

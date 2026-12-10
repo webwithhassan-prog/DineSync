@@ -6,8 +6,7 @@ export default {
   ],
   theme: {
     extend: {
-      // Staff screens use the website palette: "zinc" is a warm, green-tinted neutral ending in the
-      // brand's deep green, and "emerald" is the softer leaf green used for "ready" states.
+      // Staff screens share the website palette.
       fontFamily: {
         display: ['Fraunces', 'Georgia', 'serif'],
       },

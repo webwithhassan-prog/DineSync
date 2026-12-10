@@ -1,4 +1,4 @@
-// Guest-facing copy. Restaurant-authored dish translations remain editable by the owner.
+// Text shown to guests. Dish translations are edited by the owner.
 export const ur = {
  'Quick notes':'فوری ہدایات',
  'Quantity':'تعداد',

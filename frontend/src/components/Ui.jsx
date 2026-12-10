@@ -1,7 +1,6 @@
 import { ArrowUpRight, AlertCircle, CheckCircle2 } from 'lucide-react';
 
-// DineSync mark: three QR-code corner squares, and a plate in the fourth corner ("scan" + "dine").
-// Lines use currentColor; the plate centre uses the accent colour.
+// Logo: three QR corners plus a plate ("scan" + "dine").
 export function LogoMark({ size = 24, accent = '#d9814f', title }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : true} focusable="false">
     <g stroke="currentColor" strokeWidth="1.8">

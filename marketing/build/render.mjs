@@ -1,4 +1,4 @@
-// Joins the scene pictures into the two MP4 videos with ffmpeg (slow zoom + cross-fades, silent audio track).
+// Joins the frames into the two MP4 videos with ffmpeg.
 // Usage: node render.mjs            (both)   |   node render.mjs ad   |   node render.mjs guide
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
@@ -16,7 +16,7 @@ for (const kind of process.argv[2] ? [process.argv[2]] : Object.keys(jobs)) {
   const parts = [];
   scenes.forEach((_, i) => {
     const n = Math.round(secs[i] * FPS);
-    // Alternate a gentle push-in and pull-back so consecutive scenes do not feel identical.
+    // Alternate zoom in and out so scenes don't feel the same.
     const zoom = i % 2 === 0 ? `1+0.035*on/${n}` : `1.035-0.035*on/${n}`;
     parts.push(`[${i}:v]scale=1620:2880,zoompan=z='${zoom}':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d=${n}:s=1080x1920:fps=${FPS},format=yuv420p,setsar=1[v${i}]`);
   });

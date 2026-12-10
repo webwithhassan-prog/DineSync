@@ -1,9 +1,8 @@
-# Resets the demo restaurant in one step. Double-click reset-demo.bat, or run:  .\reset-demo.ps1  [-Yes] [-Local] [-NoBrowser]
-#   Stops DineSync, rebuilds the demo data (menu, tables, three weeks of history and a busy "right now" floor),
-#   then starts DineSync again. Sign-ins are kept. A backup is saved to backend\backups\before-demo first.
-#   -Yes        Skip the question (for shortcuts).
-#   -Local      Start for this computer only, as with run.bat -Local.
-#   -NoBrowser  Do not open the browser afterwards.
+# Resets the demo restaurant: .\reset-demo.ps1 [-Yes] [-Local] [-NoBrowser]
+# Stops DineSync, rebuilds the demo data (backup first) and starts it again.
+#   -Yes        skip the question
+#   -Local      this computer only
+#   -NoBrowser  don't open the browser
 param([switch]$Yes, [switch]$Local, [switch]$NoBrowser)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
@@ -20,7 +19,7 @@ if (-not $Yes) {
 Write-Host 'Stopping DineSync...'
 & (Join-Path $PSScriptRoot 'stop.ps1') -Quiet
 
-# PostgreSQL (when backend\.env or DATABASE_URL points to it) runs in Docker Desktop: make sure it is up first.
+# Make sure PostgreSQL (Docker) is running if the app uses it.
 function Test-UsesPostgres {
     $url = $env:DATABASE_URL
     $envFile = Join-Path $PSScriptRoot 'backend\.env'

@@ -6,7 +6,7 @@ import { Printer, X, Download, Share2, Send } from 'lucide-react';
 import { useDineSync } from '../context/DineSyncContext';
 import { triggerHapticLight, triggerHapticFeedback } from '../utils/haptics';
 
-export const formatReceiptText = (receipt) => {
+const formatReceiptText = (receipt) => {
   if (!receipt) return '';
   let text = `*${receipt.restaurant_name || "Restaurant"} - Digital Receipt*\n`;
   text += `Receipt ID: ${receipt.receipt_id}\n`;
@@ -14,7 +14,7 @@ export const formatReceiptText = (receipt) => {
   text += `Date: ${serverDate(receipt.closed_at || Date.now()).toLocaleString()}\n`;
   text += `--------------------------------\n`;
   if (receipt.orders && receipt.orders.length > 0) {
-    receipt.orders.forEach((ord, i) => {
+    receipt.orders.forEach((ord) => {
       ord.items?.forEach((it) => {
         text += `${it.qty}x ${it.name} - PKR ${(it.price * it.qty).toLocaleString()}\n`;
         if (it.modifiers && it.modifiers.length > 0) {

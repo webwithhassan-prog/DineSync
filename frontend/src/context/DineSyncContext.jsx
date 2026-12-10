@@ -110,7 +110,7 @@ export function DineSyncProvider({ children }) {
   const requestScope = () => `${window.location.pathname}${window.location.search}:${sessionStorage.getItem('dinesync_token') || ''}`;
 
   // Discard responses from a previous route or login session.
-  // Coalesce overlapping socket, polling and user-triggered refreshes.
+  // Merge overlapping refreshes (socket, polling, user).
   const refreshState = useCallback(async function refreshState() {
     if (isFetchingRef.current) {
       pendingRefreshRef.current = true;
@@ -137,7 +137,7 @@ export function DineSyncProvider({ children }) {
       setLoading(false);
     } catch (err) {
       if (scope !== requestScope()) { pendingRefreshRef.current = true; return; }
-      // "Not found" is an answer from the server, not a lost connection: no outage banner for a wrong table link.
+      // "Not found" is a real answer, so no offline banner.
       setConnectionError(err.response?.status !== 404);
       console.error("Failed to fetch state:", err);
       setLoading(false);
@@ -162,7 +162,7 @@ export function DineSyncProvider({ children }) {
     return () => { clearInterval(timer); window.removeEventListener('online', refreshState); window.removeEventListener('dinesync-auth', refreshState); };
   }, [refreshState]);
 
-  // Jittered debounce for WebSocket state events to eliminate thundering-herd spikes
+  // Small random delay so screens don't all refresh at once.
   const triggerDebouncedRefresh = useCallback(() => {
     if (debouncedRefreshTimeoutRef.current) {
       clearTimeout(debouncedRefreshTimeoutRef.current);
@@ -202,7 +202,7 @@ export function DineSyncProvider({ children }) {
     }
   }, [showToast]);
 
-  // SLA Alarm monitor: rings if something is delayed / unattended for > 1-2 mins
+  // Ring if something waits too long (1-2 min).
   useEffect(() => {
     const checkDelay = () => {
       if (!['/kitchen', '/waiter'].includes(location.pathname) || !staffUser()) { setDelayedItems([]); return; }
@@ -290,7 +290,6 @@ export function DineSyncProvider({ children }) {
         reconnectAttempts = 0;
         refreshState();
         setIsWsConnected(true);
-        console.log("DineSync WebSocket Connected");
       };
 
 
@@ -311,9 +310,8 @@ export function DineSyncProvider({ children }) {
         if (disposed) return;
         setIsWsConnected(false);
         reconnectAttempts = Math.min(reconnectAttempts + 1, 6);
-        // Exponential backoff with random jitter (prevents reconnection storm across devices)
+        // Back off with jitter so devices don't all reconnect at once.
         const delay = Math.min(12000, 1500 * reconnectAttempts + Math.floor(Math.random() * 2000));
-        console.log(`WebSocket disconnected. Reconnecting in ${(delay / 1000).toFixed(1)}s...`);
         reconnectTimeoutRef.current = setTimeout(connectWs, delay);
       };
 

@@ -111,7 +111,7 @@ def rate_limit(db, key, limit, seconds=60):
     db.commit()
     if not changed: raise HTTPException(429, "Too many attempts. Please wait a minute.", headers={"Retry-After": str(seconds)})
 
-# Business audit records commit atomically with the corresponding ORM changes.
+# Audit records commit together with the change they describe.
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 from database import actor_context

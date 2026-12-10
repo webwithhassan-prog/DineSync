@@ -26,7 +26,7 @@ ADDITIONS = {
 
 
 def column_sql(definition, dialect):
-    """The definitions above are written for SQLite; PostgreSQL spells booleans and timestamps differently."""
+    """Adjust the SQLite column types above for PostgreSQL."""
     if dialect != "postgresql":
         return definition
     definition = definition.replace("DATETIME", "TIMESTAMP")

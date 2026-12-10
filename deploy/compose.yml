@@ -21,7 +21,7 @@ services:
       dockerfile: deploy/Dockerfile.api
     restart: unless-stopped
     environment:
-      # PostgreSQL in the db service. Each extra restaurant is a schema (restaurant_N) in this database.
+      # PostgreSQL; each extra restaurant gets its own schema.
       DATABASE_URL: postgresql+psycopg://dinesync:${DINESYNC_DB_PASSWORD:?Set DINESYNC_DB_PASSWORD}@db:5432/dinesync
       DINESYNC_DATA_DIR: /data/restaurants
       DINESYNC_BACKUP_DIR: /data/backups
@@ -30,7 +30,7 @@ services:
       DINESYNC_ALLOW_LAN_ORIGINS: "0"
       DINESYNC_CORS_ORIGINS: https://${DINESYNC_DOMAIN:?Set DINESYNC_DOMAIN in your production env file}
     volumes:
-      # Verified snapshots (one SQLite file per restaurant) land in /data/backups for the backup service.
+      # Verified snapshots go to /data/backups for the backup service.
       - restaurant_data:/data
     depends_on:
       db:

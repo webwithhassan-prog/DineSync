@@ -108,7 +108,7 @@ async def run():
         order_payload={"ordered_by":"GUEST","request_id":"growth-order-000001","items":[{"item_id":item["id"],"name":"Test meal","price":100,"qty":1,"modifiers":[]}]}
         await call("POST","/tables/1/orders",409,guest=guest,json={**order_payload,"items":[{**order_payload["items"][0],"modifiers":["Removed option"]}]})
         order=(await call("POST","/tables/1/orders",guest=guest,json={**order_payload,"journey_id":journey["journey_id"]}))["order"]
-        # A lost response followed by a consent change must not duplicate an order.
+        # A lost response plus a consent change must not duplicate the order.
         retry=await call("POST","/tables/1/orders",guest=guest,json=order_payload)
         assert retry["order"]["id"]==order["id"]
         retry=await call("POST","/tables/1/orders",guest=guest,json={**order_payload,"journey_id":"different-journey-123456789"})
@@ -208,7 +208,7 @@ async def run():
             assert logged.called and "main" in visited and slug in visited
         checks+=1
 
-    # An existing old database is upgraded without losing its rows; repeated startup is safe.
+    # Old databases upgrade without losing rows; restarting is safe.
     legacy=create_engine("sqlite:///"+(root/"legacy.db").as_posix())
     with legacy.begin() as conn:
         for table in ["menu_items","orders","restaurant_config"]:

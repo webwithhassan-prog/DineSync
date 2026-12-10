@@ -1,5 +1,5 @@
 from contextlib import closing
-"""Consistent snapshots (SQLite files, also for PostgreSQL restaurants), integrity checks, retention and restore verification."""
+"""Backups: snapshots, integrity checks, retention and restore checks."""
 import hashlib
 import logging
 import os
@@ -58,7 +58,7 @@ def _mirror_snapshot(slug, source):
             raise ValueError("Backup destination must be an absolute path")
         if target_root == ROOT or ROOT in target_root.parents:
             raise ValueError("Choose a destination outside the local backup folder")
-        # Require the selected drive/mount to exist. Never silently recreate a missing mount.
+        # The backup drive must already exist; never create it silently.
         if not target_root.is_dir():
             raise ValueError("The selected backup drive or folder is unavailable")
         folder = target_root / "DineSync-backups" / slug
@@ -96,8 +96,7 @@ def snapshot(slug, factory):
                         raise RuntimeError("Backup integrity check failed")
             finally: connection.close()
         else:
-            # PostgreSQL: the snapshot is a complete SQLite copy, written beside the file name it will
-            # have, so a half-written file is never listed as a backup.
+            # Write to a temp name first so a half-written file never counts as a backup.
             from dbcopy import export_to_sqlite
             partial = output.with_name(output.stem + ".partial")
             try:
@@ -158,6 +157,6 @@ def stop():
     if _thread: _thread.join(timeout=5)
 
 if __name__ == "__main__":
-    import models, security
+    import models, security  # noqa: F401  (registers the tables)
     from tenancy import all_factories
     for slug, factory in all_factories().items(): print(snapshot(slug, factory))

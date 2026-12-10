@@ -1,5 +1,5 @@
 # Stops DineSync. Double-click stop.bat, or run:  .\stop.ps1
-# Only processes that belong to this DineSync folder are stopped; other programs are never touched.
+# Stops only this folder's DineSync processes.
 param([switch]$Quiet)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -7,13 +7,13 @@ $processFile = Join-Path $root '.runtime\processes.json'
 $say = { param($text) if (-not $Quiet) { Write-Host $text } }
 
 function Test-OurProcess($proc) {
-    # A DineSync process runs this folder's Python environment or Vite, or the real Python started by that environment.
+    # A DineSync process is this folder's Python or Vite (or its child).
     $cmd = [string]$proc.CommandLine
     return $cmd -and $cmd.IndexOf($root, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and ($cmd -match 'uvicorn|vite')
 }
 
 $targets = @{}
-# 1. Processes recorded by run.ps1 (checked again, in case Windows has reused the number).
+# 1. Processes recorded by run.ps1 (rechecked, IDs can be reused).
 if (Test-Path -LiteralPath $processFile) {
     try {
         foreach ($record in @(Get-Content -LiteralPath $processFile -Raw | ConvertFrom-Json)) {
@@ -22,14 +22,14 @@ if (Test-Path -LiteralPath $processFile) {
         }
     } catch { }
 }
-# 2. Anything serving the DineSync ports from this folder (covers older launchers and lost records).
+# 2. Anything from this folder serving the DineSync ports.
 foreach ($port in 8000, 5173) {
     foreach ($conn in @(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue)) {
         $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$($conn.OwningProcess)" -ErrorAction SilentlyContinue
         if ($proc -and (Test-OurProcess $proc)) { $targets[[int]$proc.ProcessId] = $proc }
     }
 }
-# 3. Children of those processes (the virtual-environment launcher starts the real server as a child).
+# 3. Their child processes.
 foreach ($id in @($targets.Keys)) {
     foreach ($child in @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$id" -ErrorAction SilentlyContinue)) {
         if (Test-OurProcess $child) { $targets[[int]$child.ProcessId] = $child }
