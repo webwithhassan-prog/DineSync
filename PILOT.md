@@ -2,7 +2,7 @@
 
 Run this once on real devices before the first live service, and again after moving to a new host. Use a training restaurant, never a restaurant with real sales. Tick each line only after seeing the result yourself. Write down anything that fails with the device, browser and screen shown.
 
-The automated suites and the 10 November 2026 browser dry run (see [DineSync-Handoff.md](DineSync-Handoff.md)) cover logic and layout in an emulated phone. They do not cover a real camera scan, touch input, a real Wi-Fi drop, kitchen sound or a printer. Those are what this checklist is for.
+The automated suites and the 10 November 2026 browser dry run cover logic and layout in an emulated phone. They do not cover a real camera scan, touch input, a real Wi-Fi drop, kitchen sound or a printer. Those are what this checklist is for.
 
 ## Before you start
 

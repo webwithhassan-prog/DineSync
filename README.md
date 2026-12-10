@@ -4,7 +4,7 @@ DineSync combines table QR ordering, waiter ordering, a kitchen display, cashier
 
 ## For owners and handoff
 
-Open the [public homepage](http://localhost:5173/) for benefits and monthly pricing. The [owner’s guide](http://localhost:5173/guide) covers setup, a practice service, checkout, rewards and recovery. Both pages open before sign-in. The guide is also available as [a Markdown file](frontend/src/content/DineSync-Owner-Guide.md). See the [completion handoff](DineSync-Handoff.md) for checks and remaining launch work.
+Open the [public homepage](http://localhost:5173/) for benefits and monthly pricing. The [owner’s guide](http://localhost:5173/guide) covers setup, a practice service, checkout, rewards and recovery. Both pages open before sign-in. The guide is also available as [a Markdown file](frontend/src/content/DineSync-Owner-Guide.md).
 
 ## Start on Windows
 
@@ -112,7 +112,7 @@ docker compose --env-file deploy/production.env.example -f deploy/compose.yml co
 
 The isolated suites pass 129 core API checks and 88 growth checks, on SQLite and on PostgreSQL (set `DINESYNC_TEST_DATABASE_URL`; see `backend/test_support.py`), plus 198 frontend rendering, translation, cart-recovery and retry checks. They cover tenant isolation, staff permissions, stock contention, duplicate orders, settlement, refunds, concurrent rewards, photo validation, backup failure and repeatable migrations. They use temporary databases and simulated frontend requests, never restaurant data. The production build and Compose configuration validation pass. Lint reports 17 React style suggestions and no errors.
 
-A browser dry run on 10 November 2026 took one practice meal through a disposable copy of the app at phone widths: QR entry, table code, English and Urdu ordering, an interrupted order retry, kitchen status, water request, cash settlement and the guest receipt. The results are in the [completion handoff](DineSync-Handoff.md). These checks do not prove a real camera scan, touch input, kitchen sound, a printed receipt, load capacity or a deployed production system. Complete [PILOT.md](PILOT.md) on actual devices before live service.
+A browser dry run on 10 November 2026 took one practice meal through a disposable copy of the app at phone widths: QR entry, table code, English and Urdu ordering, an interrupted order retry, kitchen status, water request, cash settlement and the guest receipt. These checks do not prove a real camera scan, touch input, kitchen sound, a printed receipt, load capacity or a deployed production system. Complete [PILOT.md](PILOT.md) on actual devices before live service.
 
 Restart the local app with **stop.bat**, then **run.bat**, to load the changes. Existing databases receive additive upgrades; a consistent pre-upgrade snapshot is taken before adding columns.
 

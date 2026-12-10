@@ -10,7 +10,7 @@ function Start-DockerEngine {
     docker info --format '{{.ServerVersion}}' *> $null
     if ($LASTEXITCODE -eq 0) { return }
     $desktop = @("$env:LOCALAPPDATA\Programs\DockerDesktop\Docker Desktop.exe", "$env:ProgramFiles\Docker\Docker\Docker Desktop.exe") | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-    if (-not $desktop) { throw 'Docker Desktop is not installed. Install it, or switch DineSync back to SQLite (see DineSync-Handoff.md).' }
+    if (-not $desktop) { throw 'Docker Desktop is not installed. Install it, or switch DineSync back to SQLite (remove DATABASE_URL from backend\.env).' }
     Write-Host 'Starting Docker Desktop...'
     Start-Process -FilePath $desktop
     for ($i = 0; $i -lt 90; $i++) {
