@@ -1,0 +1,26 @@
+
+backend/.env
+backend/backups/
+backend/*-check-*/
+backend/dinesync-tests-*/
+backend/venv/
+backend/*.db*
+backend/__pycache__/
+frontend/node_modules/
+frontend/dist/
+
+.runtime/
+backend/restaurants/
+backend/integration-*/
+frontend/.env.local
+frontend/.env.*.local
+
+backend/growth-check-*/
+deploy/production.env
+deploy/backup.env
+deploy/backup-password.txt
+frontend/.render-check/
+
+# Local tools and logs
+.claude/settings.local.json
+*.log

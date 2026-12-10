@@ -1,0 +1,16 @@
+{
+  "name": "dinesync-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DineSync — Hybrid Restaurant QR & Waiter POS System",
+  "scripts": {
+    "start": "run.bat",
+    "start:backend": "backend/venv/Scripts/python -m uvicorn main:app --app-dir backend --host 0.0.0.0 --port 8000 --reload",
+    "start:frontend": "cd frontend && npm run dev",
+    "test:backend": "backend/venv/Scripts/python backend/test_api.py",
+    "test": "backend/venv/Scripts/python backend/test_api.py",
+    "build:frontend": "npm --prefix frontend run build",
+    "build": "npm --prefix frontend run build"
+  }
+}
+

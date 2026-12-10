@@ -1,0 +1,60 @@
+# Render Blueprint for a TEST copy of DineSync (free plans).
+# In Render: New > Blueprint > pick this repository. It creates the database, the API and the screens.
+# Free-plan limits: the API sleeps after ~15 minutes without visitors (first visit then takes up to a minute),
+# the free database expires after about 30 days, and the disk resets on every deploy (so the app's own
+# file backups are switched off here). For real service use a VPS (see deploy/).
+databases:
+  - name: dinesync-db
+    plan: free
+    databaseName: dinesync
+    user: dinesync
+    postgresMajorVersion: "17"
+
+services:
+  # FastAPI backend: orders, sign-ins, live updates (WebSockets).
+  - type: web
+    name: dinesync-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*"
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.14"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: dinesync-db
+          property: connectionString
+      - key: DINESYNC_WEB_HOST
+        fromService:
+          type: web
+          name: dinesync-web
+          property: host
+      - key: DINESYNC_ALLOW_LAN_ORIGINS
+        value: "0"
+      - key: DINESYNC_BACKUPS
+        value: "0"
+      - key: DINESYNC_DEMO_DATA
+        value: "0"
+
+  # React screens (guest menu, Cashier, Floor, Kitchen, Manage) as a static site.
+  - type: web
+    name: dinesync-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: VITE_API_URL
+        fromService:
+          type: web
+          name: dinesync-api
+          property: host

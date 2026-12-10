@@ -1,0 +1,13 @@
+# Exact versions that passed the DineSync test suites (3 December 2026).
+# Pinned so a new installation or server build gets the same, tested code.
+fastapi==0.162.1
+starlette==1.10.0
+uvicorn[standard]==0.54.0
+sqlalchemy==2.1.8
+pydantic==2.14.3
+pydantic_core==2.50.4
+python-dotenv==1.2.4
+websockets==17.4
+httpx==0.28.1
+anyio==4.16.0
+psycopg[binary]==3.3.10

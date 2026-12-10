@@ -1,0 +1,72 @@
+name: dinesync
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dinesync
+      POSTGRES_DB: dinesync
+      POSTGRES_PASSWORD: ${DINESYNC_DB_PASSWORD:?Set DINESYNC_DB_PASSWORD in your production env file}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dinesync -d dinesync"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [private]
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    restart: unless-stopped
+    environment:
+      # PostgreSQL in the db service. Each extra restaurant is a schema (restaurant_N) in this database.
+      DATABASE_URL: postgresql+psycopg://dinesync:${DINESYNC_DB_PASSWORD:?Set DINESYNC_DB_PASSWORD}@db:5432/dinesync
+      DINESYNC_DATA_DIR: /data/restaurants
+      DINESYNC_BACKUP_DIR: /data/backups
+      DINESYNC_BACKUPS: "1"
+      DINESYNC_DEMO_DATA: "0"
+      DINESYNC_ALLOW_LAN_ORIGINS: "0"
+      DINESYNC_CORS_ORIGINS: https://${DINESYNC_DOMAIN:?Set DINESYNC_DOMAIN in your production env file}
+    volumes:
+      # Verified snapshots (one SQLite file per restaurant) land in /data/backups for the backup service.
+      - restaurant_data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [private]
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+    restart: unless-stopped
+    environment:
+      DINESYNC_DOMAIN: ${DINESYNC_DOMAIN:?Set DINESYNC_DOMAIN}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [private]
+  backup:
+    image: restic/restic:0.19.1
+    profiles: [backup]
+    env_file:
+      - path: backup.env
+        required: false
+    volumes:
+      - restaurant_data:/source:ro
+      - ./backup-password.txt:/run/secrets/backup-password:ro
+    environment:
+      RESTIC_PASSWORD_FILE: /run/secrets/backup-password
+    command: ["backup", "/source/backups", "--tag", "dinesync"]
+volumes:
+  postgres_data:
+  restaurant_data:
+  caddy_data:
+  caddy_config:
+networks:
+  private:

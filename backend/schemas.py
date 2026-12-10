@@ -1,0 +1,381 @@
+from typing import List, Optional, Any, Literal
+from datetime import datetime
+from pydantic import BaseModel, Field, field_validator
+from menu_validation import photo
+
+
+class UserOut(BaseModel):
+    id: int
+    name: str
+    role: str
+    pin_code: str
+
+    class Config:
+        from_attributes = True
+
+
+class MenuDetails(BaseModel):
+    name_ur: str = Field(default="", max_length=120)
+    description: str = Field(default="", max_length=1500)
+    description_ur: str = Field(default="", max_length=1500)
+    portion: str = Field(default="", max_length=100)
+    portion_ur: str = Field(default="", max_length=100)
+    dietary_tags: List[str] = Field(default_factory=list, max_length=12)
+    allergens: List[str] = Field(default_factory=list, max_length=20)
+
+    @field_validator("dietary_tags", "allergens")
+    @classmethod
+    def clean_labels(cls, values):
+        if any(len(value) > 80 for value in values):
+            raise ValueError("Keep each dietary or allergen label under 80 characters")
+        return list(dict.fromkeys(value.strip() for value in values if value.strip()))
+
+
+class MenuItemCreate(MenuDetails):
+    name: str = Field(min_length=1, max_length=120)
+    category: str = Field(min_length=1, max_length=50)
+    price: float = Field(ge=0, le=10_000_000, allow_inf_nan=False)
+    image_url: str
+    is_available: bool = True
+    modifiers: List[str] = Field(default_factory=list, max_length=30)
+    stock_count: int = Field(default=15, ge=0, le=1_000_000, strict=True)
+    station: str = "GRILL"
+
+    _validate_photo = field_validator("image_url")(photo)
+    _clean_modifiers = field_validator("modifiers")(MenuDetails.clean_labels)
+
+    @field_validator("name", "category")
+    @classmethod
+    def meaningful_text(cls, value):
+        if not value.strip():
+            raise ValueError("Enter a name and category")
+        return value.strip()
+
+
+class MenuItemUpdate(BaseModel):
+    name_ur: Optional[str] = Field(default=None, max_length=120)
+    description: Optional[str] = Field(default=None, max_length=1500)
+    description_ur: Optional[str] = Field(default=None, max_length=1500)
+    portion: Optional[str] = Field(default=None, max_length=100)
+    portion_ur: Optional[str] = Field(default=None, max_length=100)
+    dietary_tags: Optional[List[str]] = Field(default=None, max_length=12)
+    allergens: Optional[List[str]] = Field(default=None, max_length=20)
+    name: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    category: Optional[str] = Field(default=None, min_length=1, max_length=50)
+    price: Optional[float] = Field(default=None, ge=0, le=10_000_000, allow_inf_nan=False)
+    image_url: Optional[str] = None
+    is_available: Optional[bool] = None
+    modifiers: Optional[List[str]] = Field(default=None, max_length=30)
+    stock_count: Optional[int] = Field(default=None, ge=0, le=1_000_000, strict=True)
+    station: Optional[str] = None
+
+    _validate_photo = field_validator("image_url")(photo)
+    _clean_labels = field_validator("dietary_tags", "allergens", "modifiers")(lambda values: MenuDetails.clean_labels(values) if values is not None else None)
+    _meaningful_text = field_validator("name", "category")(lambda value: MenuItemCreate.meaningful_text(value) if value is not None else None)
+
+
+class MenuItemOut(MenuDetails):
+    id: int
+    name: str
+    category: str
+    price: float = Field(ge=0, allow_inf_nan=False)
+    image_url: str
+    is_available: bool
+    modifiers: List[str]
+    stock_count: int = Field(default=15, ge=0)
+    station: str = "GRILL"
+
+    class Config:
+        from_attributes = True
+
+
+class RestockRequest(BaseModel):
+    qty: int = Field(default=15, gt=0, le=1_000_000, strict=True)
+
+
+
+class OrderItemSchema(BaseModel):
+    item_id: int
+    name: str
+    price: float = Field(ge=0, allow_inf_nan=False)
+    qty: int = Field(gt=0, le=1000, strict=True)
+    modifiers: List[str] = Field(default_factory=list, max_length=30)
+    # Free-text request for the kitchen, e.g. "no onions". Never affects price or stock.
+    note: str = Field(default="", max_length=140)
+
+    _clean_modifiers = field_validator("modifiers")(MenuDetails.clean_labels)
+
+    @field_validator("note")
+    @classmethod
+    def clean_note(cls, value: str) -> str:
+        # One tidy line: drop control characters and collapse runs of whitespace.
+        return " ".join("".join(ch if ch.isprintable() else " " for ch in value).split())
+
+
+class OrderCreate(BaseModel):
+    journey_id: Optional[str] = Field(default=None, pattern=r"^[A-Za-z0-9_-]{20,100}$")
+    request_id: Optional[str] = Field(default=None, min_length=16, max_length=100)
+    ordered_by: Literal["GUEST", "WAITER"] = "GUEST"  # GUEST or WAITER
+    pin: Optional[str] = Field(default=None, max_length=10)
+    items: List[OrderItemSchema] = Field(min_length=1, max_length=100)
+
+
+class OrderStatusUpdate(BaseModel):
+    status: str  # PENDING, COOKING, READY, SERVED
+
+
+class OrderOut(BaseModel):
+    id: int
+    session_id: int
+    table_number: int
+    ordered_by: str
+    status: str
+    items: List[OrderItemSchema] = Field(min_length=1, max_length=100)
+    round_total: float
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class TableSessionOut(BaseModel):
+    id: int
+    table_id: int
+    table_number: int
+    is_open: bool
+    payment_method: Optional[str] = None
+    subtotal: float
+    tax_amount: float
+    total_amount: float
+    created_at: datetime
+    closed_at: Optional[datetime] = None
+    orders: List[OrderOut] = Field(default_factory=list)
+
+    class Config:
+        from_attributes = True
+
+
+class RestaurantTableOut(BaseModel):
+    id: int
+    table_number: int
+    status: str
+    active_pin: Optional[str] = None
+    active_alert: Optional[str] = None
+    capacity: Optional[int] = 4
+    section: Optional[str] = "Main Dining"
+    pos_x: Optional[int] = 50
+    pos_y: Optional[int] = 50
+    active_session: Optional[TableSessionOut] = None
+
+    class Config:
+        from_attributes = True
+
+
+class TableCreate(BaseModel):
+    table_number: Optional[int] = Field(default=None, ge=1, le=9999, strict=True)
+    capacity: int = Field(default=4, ge=1, le=100)
+    section: str = Field(default="Main Dining", min_length=1, max_length=50)
+    pos_x: Optional[int] = 50
+    pos_y: Optional[int] = 50
+
+
+class TableUpdate(BaseModel):
+    capacity: Optional[int] = Field(default=None, ge=1, le=100)
+    section: Optional[str] = Field(default=None, min_length=1, max_length=50)
+    # A table code is always four digits, like the ones the server generates.
+    active_pin: Optional[str] = Field(default=None, pattern=r"^\s*\d{4}\s*$")
+    status: Optional[Literal["FREE", "OCCUPIED", "NEEDS_WATER", "NEEDS_NAPKINS", "NEEDS_WAITER", "BILL_REQUESTED"]] = None
+    pos_x: Optional[int] = Field(default=None, ge=0, le=10_000)
+    pos_y: Optional[int] = Field(default=None, ge=0, le=10_000)
+
+
+class NotificationOut(BaseModel):
+    id: int
+    type: str
+    title: str
+    message: str
+    table_number: Optional[int] = None
+    is_read: bool = False
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class NotificationCreate(BaseModel):
+    type: str
+    title: str
+    message: str
+    table_number: Optional[int] = None
+
+
+class VerifyPinRequest(BaseModel):
+    pin: str = Field(default="", max_length=10)
+    qr_token: str = Field(default="", max_length=80)
+
+
+class AlertRequest(BaseModel):
+    alert_type: str  # NEEDS_WATER, NEEDS_NAPKINS, NEEDS_WAITER, BILL_REQUESTED
+
+
+class CheckoutRequest(BaseModel):
+    expected_session_id: int = Field(gt=0)
+    payment_method: str  # CASH, CARD
+    override_tax_rate: Optional[float] = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+
+
+class ReceiptOut(BaseModel):
+    receipt_id: str
+    table_number: int
+    session_id: int
+    payment_method: str
+    subtotal: float
+    tax_rate: float
+    tax_amount: float
+    total_amount: float
+    created_at: datetime
+    closed_at: datetime
+    orders: List[Any]
+
+
+class DailyStatsOut(BaseModel):
+    today_revenue: float
+    total_orders: int
+    active_tables: int
+    top_selling_dishes: List[dict]
+
+
+class RestaurantConfigOut(BaseModel):
+    id: int
+    restaurant_name: str
+    owner_name: str = ""
+    owner_phone: str = ""
+    subscription_tier: str = "ENTERPRISE"  # LITE, PRO, ENTERPRISE
+    subscription_status: str = "ACTIVE"  # ACTIVE, TRIAL, PAST_DUE, SUSPENDED
+    monthly_fee_pkr: int = 9500
+    billing_cycle_end: str = "2026-12-08"
+    cash_tax_rate: float = 5.0
+    card_tax_rate: float = 16.0
+    service_charge_rate: float = 0.0
+    require_table_code: bool = False
+    simple_mode: bool = True
+
+    class Config:
+        from_attributes = True
+
+
+class PreferencesUpdate(BaseModel):
+    simple_mode: bool
+
+
+class TaxConfigUpdate(BaseModel):
+    cash_tax_rate: float = Field(ge=0, le=100, allow_inf_nan=False)
+    card_tax_rate: float = Field(ge=0, le=100, allow_inf_nan=False)
+    # Omitted = leave unchanged (previously an omitted service charge was silently reset to 0).
+    service_charge_rate: Optional[float] = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+    require_table_code: Optional[bool] = None
+
+
+class UpdateTierRequest(BaseModel):
+    tier: str  # LITE, PRO, ENTERPRISE
+
+
+class SaaSTenantClientOut(BaseModel):
+    id: int
+    name: str
+    branch: str
+    owner_name: str
+    owner_phone: str
+    tier: str
+    status: str
+    monthly_fee_pkr: int
+    payment_method: str
+    onboarded_date: str
+    cash_tax_rate: float = 5.0
+    card_tax_rate: float = 16.0
+    billing_cycle_end: str = "2026-12-08"
+
+    class Config:
+        from_attributes = True
+
+
+class DeveloperOverviewOut(BaseModel):
+    mrr_pkr: int
+    active_licenses_count: int
+    platform_health_pct: Optional[float] = None
+    pending_renewals_count: int
+    live_tenant: RestaurantConfigOut
+    clients: List[SaaSTenantClientOut]
+
+
+class UpdateSubscriptionRequest(BaseModel):
+    tier: Optional[str] = None
+    status: Optional[str] = None
+    restaurant_name: Optional[str] = None
+    owner_name: Optional[str] = None
+    owner_phone: Optional[str] = None
+    monthly_fee_pkr: Optional[int] = None
+    billing_cycle_end: Optional[str] = None
+    cash_tax_rate: Optional[float] = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+    card_tax_rate: Optional[float] = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+    service_charge_rate: Optional[float] = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+
+
+Plan = Literal["LITE", "PRO", "ENTERPRISE"]
+ClientStatus = Literal["ACTIVE", "TRIAL", "PAST_DUE", "SUSPENDED"]
+
+
+def _upper(value):
+    return value.strip().upper() if isinstance(value, str) else value
+
+
+class OnboardClientRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    branch: str = Field(default="", max_length=120)
+    owner_name: str = Field(default="", max_length=120)
+    owner_phone: str = Field(default="", max_length=40)
+    tier: Plan = "PRO"
+    payment_method: str = Field(default="Raast / Bank Transfer", max_length=80)
+    monthly_fee_pkr: Optional[int] = Field(default=None, ge=0, le=10_000_000)
+
+    _upper_tier = field_validator("tier", mode="before")(_upper)
+
+
+class UpdateClientRequest(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    branch: Optional[str] = Field(default=None, max_length=120)
+    owner_name: Optional[str] = Field(default=None, max_length=120)
+    owner_phone: Optional[str] = Field(default=None, max_length=40)
+    tier: Optional[Plan] = None
+    status: Optional[ClientStatus] = None
+    monthly_fee_pkr: Optional[int] = Field(default=None, ge=0, le=10_000_000)
+    payment_method: Optional[str] = Field(default=None, max_length=80)
+    cash_tax_rate: Optional[float] = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+    card_tax_rate: Optional[float] = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+    billing_cycle_end: Optional[str] = Field(default=None, max_length=20)
+
+    _upper_choices = field_validator("tier", "status", mode="before")(_upper)
+
+
+class StateResponse(BaseModel):
+    tables: List[RestaurantTableOut]
+    active_sessions: List[TableSessionOut]
+    active_orders: List[OrderOut]
+    menu_items: List[MenuItemOut]
+    daily_stats: DailyStatsOut
+    config: Optional[RestaurantConfigOut] = None
+
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=80)
+    password: str = Field(min_length=1, max_length=256)
+
+class RefundRequest(BaseModel):
+    request_id: str = Field(min_length=16, max_length=100)
+    amount: float = Field(gt=0, allow_inf_nan=False)
+    reason: str = Field(min_length=1, max_length=500)
+
+class FeedbackRequest(BaseModel):
+    rating: int = Field(ge=1, le=5, strict=True)
+    comment: str = Field(default="", max_length=1000)
