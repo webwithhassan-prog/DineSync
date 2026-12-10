@@ -1,22 +1,74 @@
 # DineSync
 
-DineSync combines table QR ordering, waiter ordering, a kitchen display, cashier settlement, and restaurant management. One backend and one frontend serve every restaurant. Data is kept in PostgreSQL (in Docker Desktop, set up by `setup-postgres.ps1` and started by `run.bat`), with each restaurant in its own schema. Without a PostgreSQL address in `backend/.env`, the app uses one SQLite file per restaurant instead. Either way the app creates and backs up each restaurant's data itself.
+**QR ordering and live restaurant management in one web app.**
 
-## For owners and handoff
+Guests scan the QR code on their table, browse the menu in English or Urdu, and order from their own phone. The order appears on the kitchen display straight away, waiters see requests such as water or the bill as they happen, and the cashier settles the bill with tax and service charges worked out automatically. The owner manages the menu, tables, staff and reports from the same system, and one installation can serve several restaurants with their data kept apart.
 
-Open the [public homepage](http://localhost:5173/) for benefits and monthly pricing. The [owner’s guide](http://localhost:5173/guide) covers setup, a practice service, checkout, rewards and recovery. Both pages open before sign-in. The guide is also available as [a Markdown file](frontend/src/content/DineSync-Owner-Guide.md).
+**Live demo:** [dinesyncapp.store](https://dinesyncapp.store) (the backend sleeps when idle, so the first load can take up to a minute)
 
-## Start on Windows
+| Guest menu | Urdu menu | Kitchen display | Floor plan | Cashier |
+|---|---|---|---|---|
+| ![Guest menu](marketing/build/captures/guest-menu.png) | ![Urdu menu](marketing/build/captures/guest-menu-urdu.png) | ![Kitchen display](marketing/build/captures/kitchen.png) | ![Floor plan](marketing/build/captures/floor.png) | ![Cashier](marketing/build/captures/cashier-bill.png) |
 
-Open PowerShell or VS Code > Terminal > New Terminal. Move into the project folder first:
+## Features
 
-```powershell
-cd "D:\Ai automation\DineSync"
+**For guests**
+- Order from the table by scanning its QR code, with no app to install.
+- Search and filter dishes, choose options, and add a short note for the kitchen.
+- Track each order round, and call for water, the waiter or the bill.
+- See cash and card totals and a per-person split, then view the receipt and leave feedback.
+- Use the menu in English or Urdu (right-to-left).
+- An unfinished cart is kept on the phone for four hours, and an interrupted order can be retried without creating a duplicate.
+
+**For staff**
+- **Kitchen:** tickets by station, a timer on each, and an alert when one waits too long.
+- **Waiters:** a floor plan with live table status and guest requests, and ordering on a guest's behalf.
+- **Cashier:** settle bills in cash or card with separate tax rates and a service charge, print receipts and record refunds.
+- **Owner:** manage the menu (photos, options, stock, allergens, Urdu text), tables and QR codes, staff accounts, backups, feedback, optional visit rewards and service insights.
+- **Developer:** add and manage several restaurants from one portal.
+
+**Under the hood**
+- Every screen updates instantly over WebSockets.
+- Individual staff accounts with roles, hashed passwords, rate limiting and an activity log.
+- Stock is reserved safely, so two guests can't both buy the last portion, and two cashiers can't settle the same bill.
+- Automatic, verified backups, with a snapshot before every database upgrade.
+
+## Tech stack
+
+| Part | Technology |
+|---|---|
+| Frontend | React 19, Vite, Tailwind CSS, React Router, Framer Motion |
+| Backend | Python, FastAPI, Uvicorn, Pydantic |
+| Database | PostgreSQL 17 with SQLAlchemy, one schema per restaurant (SQLite as a fallback) |
+| Live updates | WebSockets |
+| Hosting | Render (app) and Neon (database), see `render.yaml` |
+
+## How it works
+
+```
+Guest phones  ─┐
+               ├─> React frontend <──> FastAPI backend <──> PostgreSQL
+Staff screens ─┘                       REST + WebSockets     one schema per restaurant
 ```
 
-Run the following commands there. If dependencies are already installed, skip step 1.
+One backend and one frontend serve every restaurant. The restaurant is chosen from the link (`?restaurant=...`), and each request checks the staff account and role.
 
-1. Install dependencies:
+## Project structure
+
+```
+backend/      FastAPI app, database models, migrations, backups and tests
+frontend/     React app: guest menu and all staff screens
+deploy/       Docker Compose setup for a VPS (HTTPS with Caddy, encrypted backups)
+marketing/    Promo and setup-guide videos, and the scripts that made them
+render.yaml   One-click test deployment on Render
+run.bat       Start on Windows (stop.bat to stop, reset-demo.bat for demo data)
+```
+
+## Run it locally
+
+You need Python 3.14, Node.js 22 and, for PostgreSQL, Docker Desktop. Without a database address the app uses SQLite files instead, so Docker is optional.
+
+1. Install the dependencies (from the project folder):
 
    ```powershell
    python -m venv backend/venv
@@ -24,96 +76,57 @@ Run the following commands there. If dependencies are already installed, skip st
    npm --prefix frontend ci
    ```
 
-2. Create your first account locally:
+2. Create your first account. Pick the `DEVELOPER` role and a password of at least 12 characters. There are no default passwords.
 
    ```powershell
-   .\backend\venv\Scripts\python.exe .\backend\configure_staff.py
+   backend/venv/Scripts/python backend/configure_staff.py
    ```
 
-   Choose your username, the `DEVELOPER` role, and a password of at least 12 characters. Password entry is hidden. There are no default staff credentials. Existing role passwords from old `.env` files are no longer used.
+3. Double-click **run.bat**. It builds the app, starts it and opens the homepage. Phones on the same Wi-Fi can use the address it shows (for example `http://192.168.1.20:5173/`). Use `run.bat -Local` for this computer only, or `./run.ps1 -Dev` for live reload. **stop.bat** stops it.
 
-3. Double-click **run.bat**. It prepares the optimised app, starts it, opens the homepage, and shows the address phones and tablets use (for example `http://192.168.1.20:5173/`). Choose **Staff sign in** to enter your workspace. Double-click **stop.bat** to stop it. Starting again while it is already running restarts it cleanly.
+   On Linux or macOS, use `./run.sh`.
 
-   Phones and tablets on the same Wi-Fi can connect by default; use it only on a Wi-Fi network you trust. If a phone cannot connect, allow Python and Node.js through Windows Firewall when asked. For this computer only, run `run.bat -Local`. For development with live reload, run `./run.ps1 -Dev`. Keep the computer awake during service.
+To use PostgreSQL, run `setup-postgres.ps1` once. It creates the database in Docker and saves its address in `backend/.env`. To fill the main restaurant with realistic demo data (a menu, three weeks of history and a busy floor), run **reset-demo.bat**.
 
-If PowerShell script execution is restricted on your device, start two terminals without changing system policy:
+### First steps in the app
 
-```powershell
-backend/venv/Scripts/python -m uvicorn main:app --app-dir backend --host 127.0.0.1 --port 8000
-```
+1. Sign in, open **Restaurants**, add a restaurant and choose **Manage**.
+2. **Manage > Setup** walks through five steps: profile, dishes, tables, staff and a practice service.
+3. Set the tax and service rates for the restaurant. New restaurants start at zero tax.
+4. Print or share each table's QR code from **Table QR**.
 
-```powershell
-npm --prefix frontend run dev -- --host 127.0.0.1 --strictPort
-```
-
-Open http://localhost:5173/. The direct platform dashboard is at http://localhost:5173/developer?restaurant=main. Launcher logs are in `.runtime`.
-
-## Manage restaurants without managing database files
-
-1. Sign in to **Restaurants** with your developer account.
-2. Add a restaurant and choose **Manage**. Its data file is provisioned automatically.
-3. Open **Manage > Setup**. The five steps cover the restaurant profile, dishes, tables, staff and a practice service. Create an ADMIN for the owner, plus individual WAITER and KITCHEN accounts.
-4. Add dish descriptions, portions, dietary labels, allergens, Urdu text and your own photos. Later changes are available in **Cashier** and **Manage > Profile/Staff**. Set the correct tax and service rates for this restaurant; new restaurants start at zero tax.
-5. Use **Table QR** to share or print each table's link. Keep the `restaurant` and `qr` parameters intact.
-6. Use **Manage > Insights**, **Backups**, **Feedback**, and **Activity** for daily administration. Configure optional visit rewards under **Rewards**.
-
-Your developer account can open any restaurant. Restaurant staff can access only their own restaurant. Pausing a restaurant stops new ordering while existing service, checkout, receipts and management remain accessible. Pausing does not erase records or overwrite local tax settings.
-
-Existing data is preserved. Fresh installations start empty, with one table. Sample dishes and sales require `DINESYNC_DEMO_DATA=1` and should be used only with a separate disposable database.
-
-## Interface
-
-- Warm cream and evergreen styling across guest menus, staff sign-in, restaurant management, and receipts.
-- Desktop staff sidebar and compact bottom navigation on phones.
-- Menu photography with image fallbacks, clear favorites and category filters, a desktop order summary, and a fixed mobile cart button.
-- Responsive forms and dialogs, keyboard focus, reduced-motion support, and browser zoom.
-- Screens and optional QR/receipt dialogs load only when needed.
-
-## Guest experience
-
-- Search and filter dishes, save favorites, and add customizations.
-- Type a short note for the kitchen on any dish (up to 140 characters). It appears on the kitchen ticket and never changes the price.
-- Recover a cart for up to four hours on the same device.
-- Reorder the previous meal using current prices and stock.
-- Join a table that staff have opened by scanning its QR. Restaurants can switch on **Guests need a table code** (Cashier > Tax & Settings) to also require the waiter-provided code. LITE restaurants always join through the table QR key, which also starts the visit.
-- Track order rounds and request water, a waiter or the bill.
-- See cash/card estimates and a per-person split estimate.
-- View the settled receipt and leave private feedback after the meal.
-- Use English or Urdu for guest controls, cart, order tracking, receipt, feedback and rewards. Urdu declares right-to-left direction; owners supply their own dish and reward translations. Staff workspaces remain primarily English.
-- Choose an optional rewards card without sharing a phone number. Save its private code to restore it on another device.
-- Choose whether to contribute anonymous menu/cart counts. Consent starts unchecked; records expire after 30 days.
-
-Favorites, previous orders and carts stay on the guest's device. Malformed or expired cart data is discarded. Unconfirmed order retries keep their reference even if consent, dish names or displayed prices change. If items are changed while confirmation is pending, the original cart is restored for review and retry. Dish prices and available options are checked by the server.
-
-## Rewards and service insights
-
-Rewards start disabled. In **Manage > Rewards**, choose the target (2–30 stamps), a reward your team can fulfil, and its optional Urdu wording. Each paid, net-positive table visit earns at most one stamp, on one card. Fully refunded visits stop counting. Once a stamp has been earned, the target and original reward are preserved; the owner can pause the program. Guests claim a visit after settlement. Waiters open **Rewards** in their navigation, check the guest's card code and confirm that the reward was provided. This records fulfilment; it does not charge a card or discount the bill.
-
-Card codes are private bearer secrets. Anyone with a code can use its card; lost codes cannot be recovered. The app stores only a hash on the server, and the guest chooses whether to save the code on their device.
-
-**Manage > Insights** shows actual preparation and service-response samples, waiting tickets, unresolved requests and the consenting-browser ordering funnel. Historical orders without recorded timestamps are excluded from timing averages. An unfinished cart is not proof of a lost sale. These features make service measurable; improved retention still needs evidence from real restaurant use.
-
-## Payments
-
-Cash and in-person card terminal payments are supported as recorded settlements. The cashier confirms that funds were received before closing the table. Selecting CARD does not charge a bank card. Refund recording does not send funds: staff must return money through the original method.
-
-Receipts retain the actual settled prices, tax and service charges. Repeated requests cannot create a second receipt or duplicate the same refund. Pending kitchen tickets must be prepared before checkout. Daily revenue uses settled sessions and recorded refunds, with Pakistan's UTC+5 reporting day.
-
-## Verification
+## Tests
 
 ```powershell
 backend/venv/Scripts/python backend/test_api.py
 backend/venv/Scripts/python backend/test_growth.py
-npm --prefix frontend run build
 npm --prefix frontend run check:render
+npm --prefix frontend run build
 npm --prefix frontend run lint
-docker compose --env-file deploy/production.env.example -f deploy/compose.yml config --quiet
 ```
 
-The isolated suites pass 129 core API checks and 88 growth checks, on SQLite and on PostgreSQL (set `DINESYNC_TEST_DATABASE_URL`; see `backend/test_support.py`), plus 198 frontend rendering, translation, cart-recovery and retry checks. They cover tenant isolation, staff permissions, stock contention, duplicate orders, settlement, refunds, concurrent rewards, photo validation, backup failure and repeatable migrations. They use temporary databases and simulated frontend requests, never restaurant data. The production build and Compose configuration validation pass. Lint reports 17 React style suggestions and no errors.
+- **129 API checks:** ordering, billing, stock, refunds, permissions and separation between restaurants.
+- **88 growth checks:** rewards, feedback, insights, backups and database upgrades.
+- **208 interface checks:** rendering, translation, cart recovery and order retries.
 
-A browser dry run on 10 November 2026 took one practice meal through a disposable copy of the app at phone widths: QR entry, table code, English and Urdu ordering, an interrupted order retry, kitchen status, water request, cash settlement and the guest receipt. These checks do not prove a real camera scan, touch input, kitchen sound, a printed receipt, load capacity or a deployed production system. Complete [PILOT.md](PILOT.md) on actual devices before live service.
+The tests always use temporary databases. They run on SQLite by default, or on PostgreSQL when `DINESYNC_TEST_DATABASE_URL` is set (see `backend/test_support.py`). Lint reports no errors.
 
-Restart the local app with **stop.bat**, then **run.bat**, to load the changes. Existing databases receive additive upgrades; a consistent pre-upgrade snapshot is taken before adding columns.
+## Payments
 
-See [OPERATIONS.md](OPERATIONS.md) for daily operation and recovery, and [deploy/README.md](deploy/README.md) for the prepared HTTPS hosting and encrypted backup package. No live hosting account or external backup provider has been connected.
+Cash and card-terminal payments are recorded by the cashier, who confirms the money was received before closing the table. DineSync doesn't charge cards itself, and recording a refund doesn't send money back.
+
+## Deployment
+
+- **Test copy:** `render.yaml` sets up the backend and screens on Render. The database runs on Neon, and its address is set only in Render's dashboard.
+- **Production:** `deploy/` has a Docker Compose setup with HTTPS and encrypted off-site backups. See [deploy/README.md](deploy/README.md).
+
+## More documentation
+
+- [OPERATIONS.md](OPERATIONS.md): daily service, backups and recovery
+- [PILOT.md](PILOT.md): checklist for testing on real devices in a restaurant
+- [DESIGN.md](DESIGN.md): colours, type and layout rules
+- [Owner's guide](frontend/src/content/DineSync-Owner-Guide.md): setup and service for restaurant owners
+
+## Author
+
+Hassan Arslan. Built with help from Claude (an AI assistant by Anthropic) for parts of the code and documentation.
