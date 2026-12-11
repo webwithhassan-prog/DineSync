@@ -1049,6 +1049,37 @@ def table_qr_token(table_number: int, db: Session = Depends(get_db)):
         db.refresh(key)
     return {"qr_token": key.token}
 
+@app.post("/tables/{table_number}/qr-token/replace")
+def replace_table_qr_token(table_number: int, request: Request, db: Session = Depends(get_db)):
+    """Give a table a new QR link. Cards printed before this stop working, for example after a card was lost or copied."""
+    table = get_table_or_404(table_number, db)
+    key = db.get(models.GuestTableKey, table.id)
+    token = secrets.token_urlsafe(32)
+    if key is None: db.add(models.GuestTableKey(table_id=table.id, token=token))
+    else: key.token = token
+    security.audit(db, request, "QR_REPLACED", f"Table {table_number}")
+    db.commit()
+    return {"qr_token": token}
+
+def get_print_settings(db: Session) -> models.PrintSettings:
+    row = db.query(models.PrintSettings).first()
+    if row is None:
+        row = models.PrintSettings()
+        db.add(row); db.commit(); db.refresh(row)
+    return row
+
+@app.get("/print-settings", response_model=schemas.PrintSettingsOut)
+def read_print_settings(db: Session = Depends(get_db)):
+    return get_print_settings(db)
+
+@app.put("/print-settings", response_model=schemas.PrintSettingsOut)
+def save_print_settings(payload: schemas.PrintSettingsIn, request: Request, db: Session = Depends(get_db)):
+    row = get_print_settings(db)
+    for field, value in payload.model_dump().items(): setattr(row, field, value)
+    security.audit(db, request, "PRINT_SETTINGS_SAVED", "Table QR card settings")
+    db.commit(); db.refresh(row)
+    return row
+
 @app.post("/tables/{table_number}/verify-pin")
 def verify_table_pin(table_number: int, req: schemas.VerifyPinRequest, db: Session = Depends(get_db)):
     table = lock_table(table_number, db)

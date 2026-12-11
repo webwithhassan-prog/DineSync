@@ -24,3 +24,6 @@ frontend/.render-check/
 # Local tools and logs
 .claude/settings.local.json
 *.log
+
+# Internal work log
+DineSync-Handoff.md

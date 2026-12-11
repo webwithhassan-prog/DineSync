@@ -193,6 +193,17 @@ class GuestTableKey(Base):
     table_id = Column(Integer, ForeignKey("restaurant_tables.id"), primary_key=True)
     token = Column(String(80), unique=True, nullable=False)
 
+class PrintSettings(Base):
+    """What the printed table QR cards show. One row per restaurant."""
+    __tablename__ = "print_settings"
+    id = Column(Integer, primary_key=True)
+    logo = Column(Text, default="", nullable=False)  # small PNG/JPEG/WebP data URL, or empty
+    wifi_name = Column(String(64), default="", nullable=False)
+    wifi_password = Column(String(64), default="", nullable=False)
+    note = Column(String(120), default="", nullable=False)
+    note_ur = Column(String(120), default="", nullable=False)
+    style = Column(String(20), default="forest", nullable=False)
+
 class RefundRequestKey(Base):
     __tablename__ = "refund_request_keys"
     key = Column(String(100), primary_key=True)

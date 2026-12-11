@@ -17,6 +17,7 @@ const WaiterView = lazy(() => import('./views/WaiterView'));
 const KitchenView = lazy(() => import('./views/KitchenView'));
 const AdminView = lazy(() => import('./views/AdminView'));
 const DeveloperView = lazy(() => import('./views/DeveloperView'));
+const QrPrintView = lazy(() => import('./views/QrPrintView'));
 
 function GuestRoute() {
   const { tableNumber } = useParams();
@@ -65,6 +66,7 @@ function AppLayout() {
           <Route path="/manage" element={<StaffAccess><ManagementView/></StaffAccess>}/>
           <Route path="/records" element={<StaffAccess><RecordsView/></StaffAccess>}/>
           <Route path="/admin" element={<StaffAccess><AdminView/></StaffAccess>}/>
+          <Route path="/qr-print" element={<StaffAccess><QrPrintView/></StaffAccess>}/>
           <Route path="/developer" element={<StaffAccess><DeveloperView/></StaffAccess>}/>
           {/* Unknown addresses go to sign-in, which forwards each role to its own workspace. */}
           <Route path="*" element={<Navigate to="/staff" replace/>}/>

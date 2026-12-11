@@ -1,18 +1,13 @@
-import api, { getRestaurant } from '../services/api';
+import api, { staffUser } from '../services/api';
+import { Link } from 'react-router-dom';
 import React, { useState, useEffect } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Copy, ExternalLink, Smartphone, Check, Wifi } from 'lucide-react';
+import { X, Copy, ExternalLink, Smartphone, Check, Wifi, Printer } from 'lucide-react';
 import { useDineSync } from '../context/DineSyncContext';
 import { triggerHapticLight } from '../utils/haptics';
 
-// A phone cannot open "localhost": that name means the phone itself.
-const isThisComputerOnly = host => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host.trim());
-const defaultQrHost = () => {
-  const lan = typeof __DINESYNC_LAN_ADDRESS__ === 'string' ? __DINESYNC_LAN_ADDRESS__ : '';
-  if (!isThisComputerOnly(window.location.host) || !lan) return window.location.host;
-  return window.location.port ? `${lan}:${window.location.port}` : lan;
-};
+import { isThisComputerOnly, defaultQrHost, tableLink } from '../utils/qrLink';
 
 export default function QrModal() {
   const { isQrModalOpen, setIsQrModalOpen, previewTable, setPreviewTable, state } = useDineSync();
@@ -32,8 +27,7 @@ export default function QrModal() {
     return () => {cancelled = true;};
   }, [isQrModalOpen, selectedTable]);
   // Construct target URL
-  const protocol = window.location.protocol;
-  const qrUrl = `${protocol}//${hostOverride}/table/${selectedTable}?restaurant=${encodeURIComponent(getRestaurant())}&qr=${encodeURIComponent(qrToken)}`;
+  const qrUrl = tableLink(hostOverride, selectedTable, qrToken);
 
   // Find table details
   const tableData = state.tables.find((t) => t.table_number === selectedTable);
@@ -179,6 +173,16 @@ export default function QrModal() {
                   <span>Open</span>
                 </a>
               </div>
+              {['ADMIN', 'DEVELOPER'].includes(staffUser()?.role) && (
+                <Link
+                  to="/qr-print"
+                  onClick={() => setIsQrModalOpen(false)}
+                  className="w-full min-h-11 bg-zinc-900 hover:bg-zinc-800 text-white rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>Print or download table cards</span>
+                </Link>
+              )}
             </div>
           </motion.div>
         </div>

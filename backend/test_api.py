@@ -102,6 +102,25 @@ async def run_tests():
         unopened = await client.post("/tables/1/verify-pin", headers={"X-Restaurant": "main"}, json={"qr_token": qr1})
         assert unopened.status_code == 403 and "not open yet" in unopened.text
         checks += 1
+        # Replacing a table's QR makes old printed cards stop working; only the owner may do it.
+        await call("POST", "/tables/91/qr-token/replace", 403, role="WAITER")
+        replaced = (await call("POST", "/tables/91/qr-token/replace", role="ADMIN"))["qr_token"]
+        assert replaced != qr91
+        await call("POST", "/tables/91/verify-pin", 403, json={"qr_token": qr91})
+        assert (await call("POST", "/tables/91/verify-pin", json={"qr_token": replaced}))["guest_token"]
+        qr91 = replaced
+        # Card details for printed QR cards.
+        await call("GET", "/print-settings", 403, role="WAITER")
+        await call("PUT", "/print-settings", 403, role="WAITER", json={"style": "mono"})
+        assert (await call("GET", "/print-settings", role="ADMIN"))["style"] == "forest"
+        tiny_png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        cards = await call("PUT", "/print-settings", role="ADMIN", json={"style": "classic", "wifi_name": "  Guest   WiFi ", "note": "Free refills", "logo": tiny_png})
+        assert cards["wifi_name"] == "Guest WiFi" and cards["logo"] == tiny_png and cards["style"] == "classic"
+        await call("PUT", "/print-settings", 422, role="ADMIN", json={"logo": "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="})
+        await call("PUT", "/print-settings", 422, role="ADMIN", json={"logo": "data:image/png;base64,bm90IGEgcG5n"})
+        await call("PUT", "/print-settings", 422, role="ADMIN", json={"style": "neon"})
+        assert (await call("GET", "/print-settings", role="ADMIN"))["note"] == "Free refills"
+        checks += 1
         saved = await call("GET", "/config", role="ADMIN")
         rates = {key: saved[key] for key in ("cash_tax_rate", "card_tax_rate", "service_charge_rate")}
         await call("PATCH", "/config/tax", role="ADMIN", json={**rates, "require_table_code": True})

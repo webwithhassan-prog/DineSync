@@ -49,3 +49,7 @@ Keep new screens inside these rules.
 - Touch targets are at least 44px tall on phones. Note chips are 36px, the minimum.
 - Pop-up alerts appear at the top on phones, so they never cover the buttons at thumb height.
 - Note chips: rounded pills, white with a light border. When selected they turn forest green (#193b32) with a check icon.
+
+## Printed QR cards
+
+Card art lives in `components/QrCardArt.jsx` as SVG in millimetre units, so the screen preview, Print, PDF, PNG and SVG are the same drawing. Forest style uses #193b32 with a #c8794a accent rule, and the QR always sits on a white tile with rounded corners for scanning contrast. Type: Fraunces for the restaurant name and table number, Plus Jakarta Sans for labels, Noto Nastaliq Urdu for Urdu. Keep the QR at least 3.5 cm wide in any new format.

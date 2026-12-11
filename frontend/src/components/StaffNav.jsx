@@ -14,6 +14,8 @@ const links = [
   ['/manage','Manage',Settings2,['ADMIN','DEVELOPER']],
   ['/developer','Restaurants',Store,['DEVELOPER']],
 ];
+// Pages reached from inside a screen rather than from the menu.
+const pageTitles = { '/qr-print': 'Table QR cards' };
 export default function StaffNav() {
   const { state, toast, isWsConnected, setIsQrModalOpen, toggleSoundMuted, soundMuted } = useDineSync();
   const { pathname } = useLocation();
@@ -23,12 +25,12 @@ export default function StaffNav() {
   // Title the tab after the screen so staff tabs are easy to tell apart.
   useEffect(() => {
     if (!user || pathname.startsWith('/table/')) return;
-    const label = links.find(link => link[0] === pathname)?.[1];
+    const label = links.find(link => link[0] === pathname)?.[1] || pageTitles[pathname];
     document.title = label ? `${label} · DineSync` : 'DineSync';
   }, [user, pathname]);
   if (!user || pathname.startsWith('/table/')) return null;
   const allowed = links.filter(link => link[3].includes(user.role));
-  const current = links.find(link => link[0] === pathname)?.[1] || 'Workspace';
+  const current = links.find(link => link[0] === pathname)?.[1] || pageTitles[pathname] || 'Workspace';
   const restaurant = state.config?.restaurant_name || 'Restaurant workspace';
   const signOut = async () => { setSigningOut(true); try { await api.post('/auth/logout'); } finally { sessionStorage.removeItem('dinesync_token'); sessionStorage.removeItem('dinesync_user'); window.location.reload(); } };
   const navigation = allowed.map(([path,label,Icon]) => <Link key={path} to={path} aria-current={pathname === path ? 'page' : undefined} className={`ds-nav-link ${pathname === path ? 'is-active' : ''}`}><Icon size={19} strokeWidth={1.7}/><span>{label}</span>{pathname === path && <ChevronRight size={15} className="ds-nav-arrow"/>}</Link>);

@@ -337,3 +337,40 @@ class RefundRequest(BaseModel):
 class FeedbackRequest(BaseModel):
     rating: int = Field(ge=1, le=5, strict=True)
     comment: str = Field(default="", max_length=1000)
+
+
+LOGO_PREFIXES = ("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,")
+LOGO_MAGIC = {"png": b"\x89PNG\r\n\x1a\n", "jpeg": b"\xff\xd8\xff", "webp": b"RIFF"}
+
+class PrintSettingsIn(BaseModel):
+    logo: str = Field(default="", max_length=400_000)
+    wifi_name: str = Field(default="", max_length=64)
+    wifi_password: str = Field(default="", max_length=64)
+    note: str = Field(default="", max_length=120)
+    note_ur: str = Field(default="", max_length=120)
+    style: Literal["forest", "classic", "mono"] = "forest"
+
+    @field_validator("wifi_name", "wifi_password", "note", "note_ur")
+    @classmethod
+    def strip_text(cls, value: str) -> str:
+        return " ".join(value.split())
+
+    @field_validator("logo")
+    @classmethod
+    def check_logo(cls, value: str) -> str:
+        """Only a real PNG, JPEG or WebP picture. SVG is refused because it can carry scripts."""
+        import base64, binascii
+        value = value.strip()
+        if not value: return ""
+        prefix = next((p for p in LOGO_PREFIXES if value.startswith(p)), None)
+        if prefix is None: raise ValueError("The logo must be a PNG, JPEG or WebP picture")
+        try: data = base64.b64decode(value[len(prefix):], validate=True)
+        except (binascii.Error, ValueError): raise ValueError("The logo picture could not be read")
+        kind = prefix.split("/")[1].split(";")[0]
+        if not data.startswith(LOGO_MAGIC[kind]) or (kind == "webp" and data[8:12] != b"WEBP"):
+            raise ValueError("The logo picture could not be read")
+        return value
+
+class PrintSettingsOut(PrintSettingsIn):
+    class Config:
+        from_attributes = True
