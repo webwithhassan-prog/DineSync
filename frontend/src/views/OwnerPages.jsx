@@ -20,6 +20,7 @@ const plans = [
 // Sales contact on the public pages (wa.me needs the number without + or 0).
 const CONTACT = {name: 'Creative Sites', display: '0325-4794440', whatsapp: '923254794440'};
 const whatsappLink = `https://wa.me/${CONTACT.whatsapp}?text=${encodeURIComponent('Hi, I would like a DineSync demo for my restaurant.')}`;
+const planLink = plan => `https://wa.me/${CONTACT.whatsapp}?text=${encodeURIComponent(`Hi, I would like the DineSync ${plan} plan for my restaurant.`)}`;
 
 const mealSteps = [
   {Icon: UserRound, who: 'Waiter', title: 'Open the table', text: 'When guests sit down, the waiter taps “Open table” on the Floor screen. Its QR code now accepts orders.'},
@@ -216,7 +217,7 @@ function OwnerHome({url}) {
     </section>
 
     <section className="op-section op-pricing" id="pricing" aria-labelledby="pricing-title"><div className="op-section-heading"><p className="op-kicker">Pricing</p><h2 id="pricing-title">Choose a plan for your restaurant.</h2><p>Standard monthly prices per restaurant, in Pakistani rupees. Every plan includes the guest menu, kitchen screen, cashier, receipts, insights and backups. Your administrator can confirm any custom rate for your location.</p></div>
-      <div className="op-plan-grid">{plans.map(([name, price, fit, points]) => <article className="op-plan" key={name}><h3>{name}</h3><p>{fit}</p><div className="op-price"><span>PKR</span> {price}<small> / month</small></div><ul>{points.map(item => <li key={item}><Check size={16}/>{item}</li>)}</ul></article>)}</div>
+      <div className="op-plan-grid">{plans.map(([name, price, fit, points]) => <article className="op-plan" key={name}><h3>{name}</h3><p>{fit}</p><div className="op-price"><span>PKR</span> {price}<small> / month</small></div><ul>{points.map(item => <li key={item}><Check size={16}/>{item}</li>)}</ul><a className={`op-button op-plan-button${name === 'Pro' ? ' op-button-light' : ''}`} href={planLink(name)} target="_blank" rel="noopener noreferrer" aria-label={`Ask about the ${name} plan on WhatsApp`}><MessageCircle size={17}/>Ask about {name}</a></article>)}</div>
     </section>
 
     <section className="op-section op-faq-wrap" id="faq" aria-labelledby="faq-title">
