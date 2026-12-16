@@ -43,10 +43,8 @@ export function DineSyncProvider({ children }) {
   const [previewTable, setPreviewTable] = useState(2);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [receiptModalData, setReceiptModalData] = useState(null);
-  const [isPricingModalOpen, setIsPricingModalOpen] = useState(false);
   const [toast, setToast] = useState(null); // { message, type: 'info'|'success'|'alert' }
   const [notifications, setNotifications] = useState([]);
-  const [isNotificationDrawerOpen, setIsNotificationDrawerOpen] = useState(false);
   const [delayedItems, setDelayedItems] = useState([]);
   const lastDelayedRingRef = useRef(0);
 
@@ -378,8 +376,6 @@ export function DineSyncProvider({ children }) {
         setIsQrModalOpen,
         receiptModalData,
         setReceiptModalData,
-        isPricingModalOpen,
-        setIsPricingModalOpen,
         currentTier,
         changeTier,
         toast,
@@ -392,8 +388,6 @@ export function DineSyncProvider({ children }) {
         toggleSoundMuted,
         notifications,
         unreadNotificationCount,
-        isNotificationDrawerOpen,
-        setIsNotificationDrawerOpen,
         markAsRead,
         markAllAsRead,
         clearAllNotifications,

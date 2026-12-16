@@ -21,28 +21,6 @@
   }
 }
 
-/* Invalid PIN shake animation */
-@keyframes shake {
-  0%, 100% { transform: translateX(0); }
-  20%, 60% { transform: translateX(-6px); }
-  40%, 80% { transform: translateX(6px); }
-}
-
-.animate-shake {
-  animation: shake 0.35s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
-}
-
-/* WebSocket real-time update pulse */
-@keyframes flashHighlight {
-  0% { background-color: rgba(16, 185, 129, 0.22); }
-  50% { background-color: rgba(16, 185, 129, 0.12); }
-  100% { background-color: transparent; }
-}
-
-.animate-flash-highlight {
-  animation: flashHighlight 1.4s ease-out;
-}
-
 /* Paper thermal receipt serrated edge */
 .serrated-bottom {
   background-image: radial-gradient(circle, transparent 4px, white 4px);

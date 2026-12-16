@@ -14,7 +14,6 @@
 .guest-page.is-themed .guest-table-tag { background:var(--g-soft); border-color:var(--g-line); color:var(--g-muted); }
 .guest-page.is-themed .guest-table-tag strong { color:var(--g-soft-ink); }
 .guest-page.is-themed :is(.guest-hero-visual,.guest-dish-photo,.guest-image-fallback,.guest-row-photo,.guest-pick-photo) { background:var(--g-photo); color:var(--g-muted); }
-.guest-page.is-themed .guest-hero-ring { border-color:var(--g-line); }
 .guest-page.is-themed .guest-featured-caption { background:var(--g-surface); }
 .guest-page.is-themed .guest-search { background:var(--g-surface); border-color:var(--g-line); color:var(--g-muted); }
 .guest-page.is-themed .guest-search input { color:var(--g-ink); }

@@ -118,7 +118,6 @@ button,a { transition:background-color .18s,color .18s,border-color .18s,box-sha
 .ds-form { display:grid; gap:18px; }
 .ds-form-row { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
 .ds-helper { color:var(--ds-muted); font-size:10px; line-height:1.8; }
-.ds-divider { border-top:1px solid var(--ds-line); margin:22px 0; }
 .ds-tabs { display:flex; gap:4px; overflow-x:auto; border-bottom:1px solid var(--ds-line); margin-bottom:25px; }
 .ds-tab { min-height:48px; display:flex; align-items:center; gap:8px; padding:12px 18px; white-space:nowrap; font-size:12px; border-bottom:2px solid transparent; color:#798276; }
 .ds-tab.is-active { color:var(--ds-green); border-bottom-color:var(--ds-green); font-weight:700; }
@@ -239,7 +238,6 @@ button,a { transition:background-color .18s,color .18s,border-color .18s,box-sha
 .ds-kitchen h1 { font-size:22px!important; }
 .ds-kitchen button { min-height:42px; }
 .ds-kitchen .animate-pulse { animation:none; }
-.ds-floor-canvas { min-width:820px; }
 @media(min-width:1440px) { :root { --ds-sidebar:244px; } .ds-page { padding:38px 42px; } .ds-topbar { padding-inline:42px; } }
 /* minmax(0,1fr) stops a wide table from stretching the page on phones. */
 @media(max-width:1100px) { .ds-records-layout { grid-template-columns:minmax(0,1fr); } .ds-records-layout>form { max-width:600px; } .ds-management-grid { grid-template-columns:minmax(0,1fr); } .ds-management-grid>form { max-width:600px; } .ds-restaurant-actions { flex-wrap:wrap; justify-content:flex-end; } .ds-login-story { padding:40px 35px; } .ds-login-copy h2 { font-size:56px; } }
