@@ -23,7 +23,7 @@ const label = { PENDING: 'Received by kitchen', COOKING: 'Being prepared', READY
 
 export default function CustomerView() {
   const { tableNumber } = useParams(); const table = Number(tableNumber);
-  const { state, loading, connectionError, refreshState, showToast, toast, lang, toggleLang } = useDineSync();
+  const { state, loading, waking, connectionError, refreshState, showToast, toast, lang, toggleLang } = useDineSync();
   const t=(text,params)=>translateGuest(text,lang,params);
   // Menu design preview: the owner's design page shows this page in a frame and sends unsaved changes.
   const [isPreview]=useState(()=>new URLSearchParams(window.location.search).has('design-preview'));
@@ -144,7 +144,7 @@ export default function CustomerView() {
   const picks=browsingAll?design.featured.map(id=>menu.find(item=>item.id===id)).filter(item=>item&&item.is_available&&item.stock_count>0):[];
   const headline=lang==='ur'?(design.headline_ur||design.headline):design.headline;
   const tagline=lang==='ur'?(design.tagline_ur||design.tagline):design.tagline;
-  if (loading) return <div className="guest-page" lang={lang} dir={lang==='ur'?'rtl':'ltr'}><div className="guest-container guest-loading" role="status"><Brand/><p>{t('Setting the table for you...')}</p><div className="guest-loading-grid">{[1,2,3,4].map(n=><div key={n} className="ds-skeleton guest-loading-card"/>)}</div></div></div>;
+  if (loading) return <div className="guest-page" lang={lang} dir={lang==='ur'?'rtl':'ltr'}><div className="guest-container guest-loading" role="status"><Brand/><p>{t('Setting the table for you...')}</p>{waking&&<p className="guest-waking">{t('Waking up the restaurant system. This can take up to a minute the first time.')}</p>}<div className="guest-loading-grid">{[1,2,3,4].map(n=><div key={n} className="ds-skeleton guest-loading-card"/>)}</div></div></div>;
   if (!state.tables?.some(x => x.table_number === table)) return <div className="guest-page guest-unavailable"><Brand/><EmptyState icon={UtensilsCrossed} title={connectionError ? t('We could not load your table') : t('Let us find your table')} action={<button className="ds-button" onClick={refreshState}><RotateCcw size={16}/>{t('Try again')}</button>}>{t('Please try again, or ask your waiter for the current table QR code.')}</EmptyState></div>;
   return <div className={`guest-page ${design.theme!=='garden'?'is-themed':''}`} lang={lang} dir={lang==='ur'?'rtl':'ltr'} data-theme={design.theme} data-font={design.font} data-layout={design.layout} data-desc={design.show_descriptions?'on':'off'}>
     <header className="guest-header"><div className="guest-container guest-header-inner"><div className="guest-restaurant-brand"><span className="guest-wordmark-icon"><UtensilsCrossed size={22} strokeWidth={1.5}/></span><div><strong>{config.restaurant_name || t('Welcome to DineSync')}</strong><small>{t('AT YOUR TABLE. AT YOUR PACE.')}</small></div></div><div className="guest-header-actions"><span className="guest-table-tag">{t('Table')}<strong>{table}</strong></span><button className="guest-language" onClick={toggleLang} aria-label={lang==='en'?'Switch to Urdu':'Switch to English'}>{lang==='en'?'\u0627\u0631\u062f\u0648':'English'}</button></div></div></header>

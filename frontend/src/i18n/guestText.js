@@ -68,7 +68,7 @@ export const ur = {
  'Thank you. Your feedback helps the restaurant improve.':'شکریہ۔ آپ کی رائے ریسٹورنٹ کو بہتر بناتی ہے۔','Thank you for sharing your table with us.':'ہمارے مہمان بننے کا شکریہ۔',
  'Your bill of {amount} is settled. See you again soon.':'آپ کا {amount} کا بل ادا ہو گیا ہے۔ دوبارہ ضرور آئیے۔','View receipt':'رسید دیکھیں','Share your experience':'اپنی رائے دیں','View order':'آرڈر دیکھیں',
  'Order #{id} / Your kitchen updates are here.':'آرڈر #{id} / کچن کی تازہ معلومات یہاں ہیں۔',
- 'Online ordering is paused. Please speak with your waiter.':'آن لائن آرڈر عارضی طور پر بند ہیں۔ ویٹر سے بات کریں۔','Setting the table for you...':'آپ کے لیے مینو تیار ہو رہا ہے۔۔۔',
+ 'Online ordering is paused. Please speak with your waiter.':'آن لائن آرڈر عارضی طور پر بند ہیں۔ ویٹر سے بات کریں۔','Waking up the restaurant system. This can take up to a minute the first time.':'ریسٹورنٹ کا سسٹم شروع ہو رہا ہے۔ پہلی بار اس میں ایک منٹ تک لگ سکتا ہے۔','Setting the table for you...':'آپ کے لیے مینو تیار ہو رہا ہے۔۔۔',
  'We could not load your table':'آپ کی میز نہیں کھل سکی','Let us find your table':'آپ کی میز تلاش کریں','Try again':'دوبارہ کوشش کریں',
  'Please try again, or ask your waiter for the current table QR code.':'دوبارہ کوشش کریں یا ویٹر سے میز کا موجودہ QR کوڈ لیں۔','Welcome to DineSync':'ڈائن سنک میں خوش آمدید','Something delicious':'کچھ مزیدار',
  'You have added all available portions.':'آپ نے تمام دستیاب مقدار شامل کر لی ہے۔','Added to your cart':'ٹوکری میں شامل ہو گیا','You are connected to your table':'آپ اپنی میز سے منسلک ہو گئے ہیں',

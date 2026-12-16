@@ -21,6 +21,9 @@ import {
 import { translations } from '../i18n/translations';
 import { alertLabel } from '../utils/alerts';
 
+// Waits between first-load retries while a sleeping server wakes up.
+const WAKE_DELAYS = [2000, 3000, 4000, 5000, 6000, 8000];
+
 const DineSyncContext = createContext(null);
 
 export function DineSyncProvider({ children }) {
@@ -34,6 +37,8 @@ export function DineSyncProvider({ children }) {
   });
   const [loading, setLoading] = useState(true);
   const [connectionError, setConnectionError] = useState(false);
+  // True while the first load keeps retrying (a sleeping free server can take ~30-50s to wake).
+  const [waking, setWaking] = useState(false);
   const [isWsConnected, setIsWsConnected] = useState(false);
   const [previewTable, setPreviewTable] = useState(2);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
@@ -103,6 +108,9 @@ export function DineSyncProvider({ children }) {
   const wsRef = useRef(null);
   const reconnectTimeoutRef = useRef(null);
   const isFetchingRef = useRef(false);
+  const loadedScopeRef = useRef(null);
+  const wakeAttemptsRef = useRef(0);
+  const wakeTimerRef = useRef(null);
   const pendingRefreshRef = useRef(false);
   const debouncedRefreshTimeoutRef = useRef(null);
 
@@ -131,12 +139,24 @@ export function DineSyncProvider({ children }) {
       previousSnapshotRef.current = { scope, orders: new Map((data.active_orders || []).map(o => [o.id, o.status])), alerts: new Map((data.tables || []).map(t => [t.id, t.active_alert])) };
       setState(data);
       setConnectionError(false);
+      loadedScopeRef.current = scope; wakeAttemptsRef.current = 0; setWaking(false);
       if (data.notifications) {
         setNotifications(data.notifications.slice(0, 100));
       }
       setLoading(false);
     } catch (err) {
       if (scope !== requestScope()) { pendingRefreshRef.current = true; return; }
+      // First load with no reply or a 5xx: the server is probably waking up, so keep
+      // the loading screen and retry (about a minute in all) before showing an error.
+      const transient = !err.response || err.response.status >= 500;
+      if (transient && loadedScopeRef.current !== scope && wakeAttemptsRef.current < WAKE_DELAYS.length) {
+        const delay = WAKE_DELAYS[wakeAttemptsRef.current++];
+        setWaking(true);
+        clearTimeout(wakeTimerRef.current);
+        wakeTimerRef.current = setTimeout(refreshState, delay);
+        return;
+      }
+      setWaking(false);
       // "Not found" is a real answer, so no offline banner.
       setConnectionError(err.response?.status !== 404);
       console.error("Failed to fetch state:", err);
@@ -153,6 +173,7 @@ export function DineSyncProvider({ children }) {
   useEffect(() => {
     setState({ tables: [], menu_items: [], active_orders: [], active_sessions: [], daily_stats: {} });
     setNotifications([]); setLoading(true);
+    clearTimeout(wakeTimerRef.current); wakeAttemptsRef.current = 0; setWaking(false);
     refreshState();
   }, [location.pathname, location.search, refreshState]);
   useEffect(() => {
@@ -348,6 +369,7 @@ export function DineSyncProvider({ children }) {
         state,
         loading,
         connectionError,
+        waking,
         isWsConnected,
         refreshState,
         previewTable,
