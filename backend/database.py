@@ -34,7 +34,8 @@ def make_engine(url, schema=None):
             cursor.close()
         return new_engine
     # Times are stored without a zone and always mean UTC, as on SQLite.
-    options = f"-c timezone=UTC -c search_path={schema or 'public'}"
+    # lock_timeout: a request waiting on a busy table gives up after 15 seconds instead of hanging.
+    options = f"-c timezone=UTC -c search_path={schema or 'public'} -c lock_timeout=15000"
     return create_engine(url, connect_args={"options": options}, pool_pre_ping=True, pool_size=10, max_overflow=20)
 
 

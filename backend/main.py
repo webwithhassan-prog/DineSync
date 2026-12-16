@@ -18,6 +18,8 @@ import schemas
 import security
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
+import anyio.from_thread
 from database import SessionLocal, restaurant_context, factory_context, actor_context
 import tenancy
 import backup
@@ -112,8 +114,43 @@ app = FastAPI(title="DineSync API", version="3.0.0")
 app.include_router(operations_router)
 app.include_router(growth_router)
 
+# Requests that may use the database at the same time. Kept below the connection pool
+# (10 + 20 on PostgreSQL) so a busy evening queues requests instead of running the pool dry.
+MAX_ACTIVE_REQUESTS = max(1, int(os.getenv("DINESYNC_MAX_ACTIVE_REQUESTS", "20")))
+_request_gate = None
+
+
+def identify_request(factory, slug, path, method, headers, client_host):
+    """Who is calling, plus rate limits. Runs in a worker thread: it waits on the database."""
+    token = headers.get("authorization", "").removeprefix("Bearer ")
+    with factory() as auth_db:
+        user = security.principal(token, auth_db)
+        if method == "POST" and (path == "/auth/login" or path.endswith(("/verify-pin", "/orders", "/alert")) or path.startswith(("/public/loyalty", "/public/journey", "/loyalty/card", "/loyalty/redeem"))):
+            bucket = "login" if path == "/auth/login" else "guest-access" if path.endswith("/verify-pin") else "orders" if path.endswith("/orders") else "journey" if path == "/public/journey" else "loyalty" if "loyalty" in path else "alerts"
+            limit = 10 if bucket in {"login", "guest-access"} else 60
+            identity = client_host or "unknown"
+            if bucket == "guest-access": identity += ":" + path
+            elif bucket not in {"login", "journey"}:
+                guest = security.principal(headers.get("x-guest-token", ""), auth_db)
+                if user and user["role"] in security.ROLES: identity = "staff:" + user["username"]
+                elif guest and guest["role"].startswith("GUEST:"): identity = guest["role"]
+            security.rate_limit(auth_db, f"{identity}:{bucket}", limit)
+    if not user and token and slug != "main":
+        with SessionLocal() as root_db:
+            root_user = security.principal(token, root_db)
+            if root_user and root_user["role"] == "DEVELOPER": user = root_user
+    return user
+
+
 @app.middleware("http")
 async def enforce_permissions(request: Request, call_next):
+    global _request_gate
+    if _request_gate is None: _request_gate = asyncio.Semaphore(MAX_ACTIVE_REQUESTS)
+    async with _request_gate:
+        return await guarded_request(request, call_next)
+
+
+async def guarded_request(request: Request, call_next):
     path = request.url.path
     slug = request.headers.get("x-restaurant", "main")
     if path.startswith("/developer"): slug = "main"
@@ -122,23 +159,8 @@ async def enforce_permissions(request: Request, call_next):
     try:
         factory = tenancy.get_factory(slug)
         context_tokens = (restaurant_context.set(slug), factory_context.set(factory))
-        token = request.headers.get("authorization", "").removeprefix("Bearer ")
-        with factory() as auth_db:
-            user = security.principal(token, auth_db)
-            if request.method == "POST" and (path == "/auth/login" or path.endswith(("/verify-pin", "/orders", "/alert")) or path.startswith(("/public/loyalty", "/public/journey", "/loyalty/card", "/loyalty/redeem"))):
-                bucket = "login" if path == "/auth/login" else "guest-access" if path.endswith("/verify-pin") else "orders" if path.endswith("/orders") else "journey" if path == "/public/journey" else "loyalty" if "loyalty" in path else "alerts"
-                limit = 10 if bucket in {"login", "guest-access"} else 60
-                identity = request.client.host if request.client else "unknown"
-                if bucket == "guest-access": identity += ":" + path
-                elif bucket not in {"login", "journey"}:
-                    guest = security.principal(request.headers.get("x-guest-token", ""), auth_db)
-                    if user and user["role"] in security.ROLES: identity = "staff:" + user["username"]
-                    elif guest and guest["role"].startswith("GUEST:"): identity = guest["role"]
-                security.rate_limit(auth_db, f"{identity}:{bucket}", limit)
-        if not user and token and slug != "main":
-            with SessionLocal() as root_db:
-                root_user = security.principal(token, root_db)
-                if root_user and root_user["role"] == "DEVELOPER": user = root_user
+        user = await run_in_threadpool(identify_request, factory, slug, path, request.method, request.headers,
+                                       request.client.host if request.client else None)
         request.state.role = user["role"] if user else None
         request.state.username = user["username"] if user else "guest"
         actor_token = actor_context.set(request.state.username)
@@ -268,6 +290,17 @@ def get_table_or_404(table_number: int, db: Session) -> models.RestaurantTable:
         raise HTTPException(status_code=404, detail=f"Table {table_number} not found.")
     return table
 
+
+def run_async(fn, *args, **kwargs):
+    """From an endpoint running in a worker thread, run a coroutine (live updates) on the event loop.
+    Endpoints that lock a table run in threads so a lock wait never stalls the whole server."""
+    slug, factory, actor = restaurant_context.get(), factory_context.get(), actor_context.get()
+    async def runner():
+        tokens = (restaurant_context.set(slug), factory_context.set(factory), actor_context.set(actor))
+        try: return await fn(*args, **kwargs)
+        finally:
+            actor_context.reset(tokens[2]); factory_context.reset(tokens[1]); restaurant_context.reset(tokens[0])
+    return anyio.from_thread.run(runner)
 
 def lock_table(table_number, db):
     found = db.query(models.RestaurantTable).filter_by(table_number=table_number).update(
@@ -992,7 +1025,7 @@ def get_table_session(table_number: int, db: Session = Depends(get_db)):
 
 
 @app.post("/tables/{table_number}/open")
-async def open_table_session(table_number: int, db: Session = Depends(get_db)):
+def open_table_session(table_number: int, db: Session = Depends(get_db)):
     """Start a visit and give the table a new 4-digit code."""
     table = lock_table(table_number, db)
 
@@ -1025,7 +1058,7 @@ async def open_table_session(table_number: int, db: Session = Depends(get_db)):
     db.refresh(new_session)
     db.refresh(table)
 
-    await manager.broadcast({
+    run_async(manager.broadcast, {
         "event": "STATE_UPDATED",
         "type": "TABLE_OPENED",
         "table_number": table_number,
@@ -1147,7 +1180,7 @@ def verify_table_pin(table_number: int, req: schemas.VerifyPinRequest, db: Sessi
     return {"valid": True, "guest_token": token}
 
 @app.post("/tables/{table_number}/alert")
-async def trigger_table_alert(table_number: int, req: schemas.AlertRequest, request: Request, db: Session = Depends(get_db)):
+def trigger_table_alert(table_number: int, req: schemas.AlertRequest, request: Request, db: Session = Depends(get_db)):
     """A guest asks for water, napkins, the waiter or the bill."""
     table = lock_table(table_number, db)
     active = get_active_session(table.id, db)
@@ -1175,7 +1208,7 @@ async def trigger_table_alert(table_number: int, req: schemas.AlertRequest, requ
         "BILL_REQUESTED": "Bill Requested",
     }
     label = alert_labels.get(req.alert_type, req.alert_type)
-    await record_notification(
+    run_async(record_notification,
         db,
         type="GUEST_ALERT",
         title=f"{label} — Table {table_number}",
@@ -1183,7 +1216,7 @@ async def trigger_table_alert(table_number: int, req: schemas.AlertRequest, requ
         table_number=table_number,
     )
 
-    await manager.broadcast({
+    run_async(manager.broadcast, {
         "event": "STATE_UPDATED",
         "type": "ALERT_TRIGGERED",
         "table_number": table_number,
@@ -1222,7 +1255,7 @@ async def clear_table_alert(table_number: int, db: Session = Depends(get_db)):
 
 
 @app.post("/tables/{table_number}/orders")
-async def create_table_order(table_number: int, req: schemas.OrderCreate, request: Request, db: Session = Depends(get_db)):
+def create_table_order(table_number: int, req: schemas.OrderCreate, request: Request, db: Session = Depends(get_db)):
     """Add an order round to the table's open visit (from a guest or a waiter)."""
     if req.ordered_by == "WAITER" and request.state.role not in {"WAITER", "ADMIN", "DEVELOPER"}:
         raise HTTPException(403, "Staff sign-in required for waiter orders")
@@ -1259,6 +1292,8 @@ async def create_table_order(table_number: int, req: schemas.OrderCreate, reques
             return {"order": previous, "message": "Previously accepted order", "session_subtotal": previous.session.subtotal, "guest_token": guest_token}
 
     # Reserve stock; any rejected line rolls back the whole order.
+    # Lock the dishes in one fixed order (by id) so two orders with the same dishes can't deadlock.
+    db.query(models.MenuItem).filter(models.MenuItem.id.in_(sorted({i.item_id for i in req.items}))).order_by(models.MenuItem.id).with_for_update().all()
     items_dicts = []
     depleted_items = []
     for requested in req.items:
@@ -1320,7 +1355,7 @@ async def create_table_order(table_number: int, req: schemas.OrderCreate, reques
     db.commit()
     db.refresh(session)
 
-    await record_notification(
+    run_async(record_notification,
         db,
         type="ORDER_CREATED",
         title=f"New Order — Table {table_number}",
@@ -1328,7 +1363,7 @@ async def create_table_order(table_number: int, req: schemas.OrderCreate, reques
         table_number=table_number,
     )
 
-    await manager.broadcast({
+    run_async(manager.broadcast, {
         "event": "STATE_UPDATED",
         "type": "ORDER_CREATED",
         "table_number": table_number,
@@ -1357,7 +1392,7 @@ async def create_table_order(table_number: int, req: schemas.OrderCreate, reques
 
 
 @app.patch("/orders/{order_id}/status")
-async def update_order_status(order_id: int, req: schemas.OrderStatusUpdate, db: Session = Depends(get_db)):
+def update_order_status(order_id: int, req: schemas.OrderStatusUpdate, db: Session = Depends(get_db)):
     """Move an order along: PENDING, COOKING, READY, SERVED."""
     valid_statuses = ["PENDING", "COOKING", "READY", "SERVED"]
     if req.status not in valid_statuses:
@@ -1371,9 +1406,13 @@ async def update_order_status(order_id: int, req: schemas.OrderStatusUpdate, db:
     lock_table(order.table_number, db)
     db.refresh(order)
     steps = {"PENDING": 0, "COOKING": 1, "READY": 2, "SERVED": 3}
-    if not order.session.is_open: raise HTTPException(409, "This session is settled")
-    if steps[req.status] < steps[order.status]: raise HTTPException(409, "Order status cannot move backwards")
+    # Early exits release the table lock at once instead of holding it until cleanup.
+    if not order.session.is_open:
+        db.rollback(); raise HTTPException(409, "This session is settled")
+    if steps[req.status] < steps[order.status]:
+        db.rollback(); raise HTTPException(409, "Order status cannot move backwards")
     if req.status == order.status:
+        db.rollback(); db.refresh(order)
         return {"message": f"Order #{order_id} is already {req.status}.", "order": order}
     timestamp_field = {"COOKING": "cooking_at", "READY": "ready_at", "SERVED": "served_at"}.get(req.status)
     if timestamp_field and getattr(order, timestamp_field) is None:
@@ -1383,7 +1422,7 @@ async def update_order_status(order_id: int, req: schemas.OrderStatusUpdate, db:
     db.refresh(order)
 
     if req.status == "READY":
-        await record_notification(
+        run_async(record_notification,
             db,
             type="ORDER_READY",
             title=f"Food Ready — Table {order.table_number}",
@@ -1391,7 +1430,7 @@ async def update_order_status(order_id: int, req: schemas.OrderStatusUpdate, db:
             table_number=order.table_number,
         )
 
-    await manager.broadcast({
+    run_async(manager.broadcast, {
         "event": "STATE_UPDATED",
         "type": "ORDER_STATUS_UPDATED",
         "order_id": order_id,
@@ -1561,7 +1600,7 @@ async def delete_menu_item(item_id: int, db: Session = Depends(get_db)):
 
 
 @app.post("/tables/{table_number}/checkout")
-async def checkout_table(table_number: int, req: schemas.CheckoutRequest, db: Session = Depends(get_db)):
+def checkout_table(table_number: int, req: schemas.CheckoutRequest, db: Session = Depends(get_db)):
     """Settle the bill, close the visit, free the table and return the receipt."""
     table = lock_table(table_number, db)
     previous = db.query(models.ReceiptRecord).filter_by(session_id=req.expected_session_id).first()
@@ -1659,7 +1698,7 @@ async def checkout_table(table_number: int, req: schemas.CheckoutRequest, db: Se
     db.add(models.ReceiptRecord(session_id=session.id, data=receipt_data))
     db.commit()
 
-    await record_notification(
+    run_async(record_notification,
         db,
         type="TABLE_CHECKOUT",
         title=f"Table {table_number} Bill Settled",
@@ -1667,7 +1706,7 @@ async def checkout_table(table_number: int, req: schemas.CheckoutRequest, db: Se
         table_number=table_number,
     )
 
-    await manager.broadcast({
+    run_async(manager.broadcast, {
         "event": "STATE_UPDATED",
         "type": "TABLE_CHECKED_OUT",
         "table_number": table_number,
