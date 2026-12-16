@@ -208,7 +208,8 @@ def public_state(table_number: int, request: Request, db: Session = Depends(get_
             "config": {"restaurant_name": cfg.restaurant_name, "subscription_tier": cfg.subscription_tier,
                        "cash_tax_rate": cfg.cash_tax_rate, "card_tax_rate": cfg.card_tax_rate,
                        "service_charge_rate": cfg.service_charge_rate, "subscription_status": cfg.subscription_status,
-                       "require_table_code": bool(cfg.require_table_code), "simple_mode": bool(cfg.simple_mode)}}
+                       "require_table_code": bool(cfg.require_table_code), "simple_mode": bool(cfg.simple_mode),
+                       "menu_design": menu_design(db)}}
 
 # Live updates (WebSockets)
 class ConnectionManager:
@@ -1079,6 +1080,44 @@ def save_print_settings(payload: schemas.PrintSettingsIn, request: Request, db: 
     security.audit(db, request, "PRINT_SETTINGS_SAVED", "Table QR card settings")
     db.commit(); db.refresh(row)
     return row
+
+def menu_design(db: Session) -> dict:
+    row = db.query(models.MenuDesign).first()
+    # Settings saved by an older version keep working: unknown or broken values fall back to defaults.
+    try: return schemas.MenuDesignIn(**(row.options if row else {})).model_dump()
+    except ValueError: return schemas.MenuDesignIn().model_dump()
+
+@app.get("/menu-design", response_model=schemas.MenuDesignIn)
+def read_menu_design(db: Session = Depends(get_db)):
+    return menu_design(db)
+
+@app.put("/menu-design", response_model=schemas.MenuDesignIn)
+async def save_menu_design(payload: schemas.MenuDesignIn, request: Request, db: Session = Depends(get_db)):
+    row = db.query(models.MenuDesign).first()
+    if row is None:
+        row = models.MenuDesign(); db.add(row)
+    row.options = payload.model_dump(mode="json")
+    security.audit(db, request, "MENU_DESIGN_SAVED", f"Guest menu: {payload.theme} theme, {payload.layout} layout")
+    db.commit()
+    await manager.broadcast({"event": "STATE_UPDATED"})
+    return payload
+
+@app.get("/menu-print-settings", response_model=schemas.MenuPrintSettingsIn)
+def read_menu_print_settings(db: Session = Depends(get_db)):
+    row = db.query(models.MenuPrintSettings).first()
+    # Settings saved by an older version keep working: unknown or broken values fall back to defaults.
+    try: return schemas.MenuPrintSettingsIn(**(row.options if row else {}))
+    except ValueError: return schemas.MenuPrintSettingsIn()
+
+@app.put("/menu-print-settings", response_model=schemas.MenuPrintSettingsIn)
+def save_menu_print_settings(payload: schemas.MenuPrintSettingsIn, request: Request, db: Session = Depends(get_db)):
+    row = db.query(models.MenuPrintSettings).first()
+    if row is None:
+        row = models.MenuPrintSettings(); db.add(row)
+    row.options = payload.model_dump()
+    security.audit(db, request, "MENU_PRINT_SAVED", "Printed menu settings")
+    db.commit()
+    return payload
 
 @app.post("/tables/{table_number}/verify-pin")
 def verify_table_pin(table_number: int, req: schemas.VerifyPinRequest, db: Session = Depends(get_db)):

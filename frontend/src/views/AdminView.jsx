@@ -28,7 +28,10 @@ import {
   LayoutGrid,
   QrCode,
   Wine,
+  Palette,
+  BookOpen,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useDineSync } from '../context/DineSyncContext';
 import {
   checkoutTable,
@@ -927,6 +930,10 @@ export default function AdminView() {
                 <p className="text-xs text-zinc-400">
                   Full CRUD: Add, edit prices, upload photos, manage modifiers & 86 stock
                 </p>
+                <div className="flex flex-wrap gap-2 mt-2">
+                  <Link to="/menu-design" className="ds-button ds-button-secondary ds-button-small"><Palette className="w-3.5 h-3.5" />Design the guest menu</Link>
+                  <Link to="/menu-print" className="ds-button ds-button-quiet ds-button-small"><BookOpen className="w-3.5 h-3.5" />Print the menu</Link>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">

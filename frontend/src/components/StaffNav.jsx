@@ -15,7 +15,7 @@ const links = [
   ['/developer','Restaurants',Store,['DEVELOPER']],
 ];
 // Pages reached from inside a screen rather than from the menu.
-const pageTitles = { '/qr-print': 'Table QR cards' };
+const pageTitles = { '/qr-print': 'Table QR cards', '/menu-print': 'Printed menu', '/menu-design': 'Menu design' };
 export default function StaffNav() {
   const { state, toast, isWsConnected, setIsQrModalOpen, toggleSoundMuted, soundMuted } = useDineSync();
   const { pathname } = useLocation();

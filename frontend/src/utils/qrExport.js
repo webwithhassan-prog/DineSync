@@ -111,7 +111,11 @@ async function pageImage(canvas) {
   return { width, height, filter: 'DCTDecode', data: new Uint8Array(await blob.arrayBuffer()) };
 }
 
-// A minimal PDF: one A4 page per picture.
+// Page size in millimetres, read from the drawing itself (A4 portrait or landscape).
+const pageSize = svg => { const [, , w, h] = (svg.getAttribute('viewBox') || '0 0 210 297').split(/\s+/).map(Number); return { w, h }; };
+const mmToPt = mm => Math.round(mm / 25.4 * 72 * 100) / 100;
+
+// A minimal PDF: one page per picture.
 function buildPdf(images) {
   const enc = new TextEncoder();
   const parts = [];
@@ -119,13 +123,13 @@ function buildPdf(images) {
   let length = 0;
   const push = chunk => { const bytes = typeof chunk === 'string' ? enc.encode(chunk) : chunk; parts.push(bytes); length += bytes.length; };
   const object = (id, body) => { offsets[id] = length; push(`${id} 0 obj\n`); body(); push('\nendobj\n'); };
-  const pageW = 595.28, pageH = 841.89;
   const pageIds = images.map((_, i) => 3 + i * 3);
   push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
   object(1, () => push('<< /Type /Catalog /Pages 2 0 R >>'));
   object(2, () => push(`<< /Type /Pages /Count ${images.length} /Kids [${pageIds.map(id => `${id} 0 R`).join(' ')}] >>`));
   images.forEach((img, i) => {
     const page = pageIds[i], content = page + 1, picture = page + 2;
+    const pageW = mmToPt(img.mm.w), pageH = mmToPt(img.mm.h);
     object(page, () => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im${i} ${picture} 0 R >> >> /Contents ${content} 0 R >>`));
     const draw = `q ${pageW} 0 0 ${pageH} 0 0 cm /Im${i} Do Q`;
     object(content, () => push(`<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`));
@@ -147,22 +151,24 @@ export async function downloadPdf(pageElements, name, onProgress = () => {}, dpi
   const images = [];
   for (let i = 0; i < pageElements.length; i++) {
     onProgress(i + 1, pageElements.length);
-    const canvas = await drawToCanvas(await svgMarkup(pageElements[i]), 210, 297, dpi);
-    images.push(await pageImage(canvas));
+    const mm = pageSize(pageElements[i]);
+    const canvas = await drawToCanvas(await svgMarkup(pageElements[i]), mm.w, mm.h, dpi);
+    images.push({ ...(await pageImage(canvas)), mm });
   }
   downloadBlob(buildPdf(images), name);
 }
 
 // Prints the pages at their real size through a hidden frame, so the app itself is not printed.
-export async function printPages(pageElements) {
+export async function printPages(pageElements, title = 'Table QR cards') {
   const markup = await Promise.all(pageElements.map(svgMarkup));
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
   document.body.appendChild(frame);
   const doc = frame.contentDocument;
+  const { w, h } = pageSize(pageElements[0]);
   doc.open();
-  doc.write(`<!doctype html><html><head><title>Table QR cards</title><style>@page{size:A4;margin:0}html,body{margin:0;padding:0}.page{width:210mm;height:297mm;page-break-after:always;break-after:page;overflow:hidden}.page:last-child{page-break-after:auto;break-after:auto}.page svg{display:block;width:210mm;height:297mm}</style></head><body>${markup.map(m => `<div class="page">${m}</div>`).join('')}</body></html>`);
+  doc.write(`<!doctype html><html><head><title>${title}</title><style>@page{size:${w}mm ${h}mm;margin:0}html,body{margin:0;padding:0}.page{width:${w}mm;height:${h}mm;page-break-after:always;break-after:page;overflow:hidden}.page:last-child{page-break-after:auto;break-after:auto}.page svg{display:block;width:${w}mm;height:${h}mm}</style></head><body>${markup.map(m => `<div class="page">${m}</div>`).join('')}</body></html>`);
   doc.close();
   await doc.fonts?.ready;
   await new Promise(resolve => setTimeout(resolve, 300));

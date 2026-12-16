@@ -1,5 +1,10 @@
 // Text shown to guests. Dish translations are edited by the owner.
 export const ur = {
+ "Chef's picks":'شیف کے پسندیدہ',
+ 'New':'نیا',
+ 'Popular':'مقبول',
+ "Chef's pick":'شیف کا انتخاب',
+ 'Great value':'بہترین قیمت',
  'Quick notes':'فوری ہدایات',
  'Quantity':'تعداد',
  'Fewer':'کم کریں',

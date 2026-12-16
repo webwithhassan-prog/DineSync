@@ -53,3 +53,17 @@ Keep new screens inside these rules.
 ## Printed QR cards
 
 Card art lives in `components/QrCardArt.jsx` as SVG in millimetre units, so the screen preview, Print, PDF, PNG and SVG are the same drawing. Forest style uses #193b32 with a #c8794a accent rule, and the QR always sits on a white tile with rounded corners for scanning contrast. Type: Fraunces for the restaurant name and table number, Plus Jakarta Sans for labels, Noto Nastaliq Urdu for Urdu. Keep the QR at least 3.5 cm wide in any new format.
+
+## Guest menu design
+
+Owners choose how the guest menu looks at `/menu-design` (Cashier, Menu tab: "Design the guest menu"). The choices are saved on the server and sent to guests with the menu (`config.menu_design`).
+
+- Themes: Garden (the original look, no overrides), Saffron, Charcoal (dark) and Ocean. Each theme sets `--g-*` colours in `guest-design.css` and remaps the `--ds-*` variables. Dish windows always stay light.
+- Layouts: Photo cards (original), Quick list (rows with a small photo), Photo grid (two photos per row on a phone) and Classic menu (no photos, dotted line to the price).
+- Heading font: Classic (Georgia), Elegant (Fraunces) or Modern (Plus Jakarta Sans). Urdu always uses Nastaliq.
+- Also: short or big welcome, own headline and welcome line (English and Urdu), up to 6 picks shown in a row at the top, badges (New, Popular, Chef's pick, Great value), section headings and section order.
+- The design page previews the real guest page in a frame (`?design-preview=1`). The page sends unsaved choices with `postMessage`, and the preview skips guest analytics.
+
+## Printed menu
+
+`/menu-print` (admin only) makes print-ready menus: Full menu (A4), Wall menu (A4 landscape), Takeaway (A5, two per A4 sheet) and Specials cards (A6, four per sheet). The layout engine is `utils/menuLayout.js`. Text shrinks to fit and grows back to fill the page.

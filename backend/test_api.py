@@ -121,6 +121,25 @@ async def run_tests():
         await call("PUT", "/print-settings", 422, role="ADMIN", json={"style": "neon"})
         assert (await call("GET", "/print-settings", role="ADMIN"))["note"] == "Free refills"
         checks += 1
+        # Guest menu design: only the owner changes it, and guests receive it with the menu.
+        await call("GET", "/menu-design", 403, role="WAITER")
+        await call("PUT", "/menu-design", 403, role="WAITER", json={"theme": "ocean"})
+        assert (await call("GET", "/menu-design", role="ADMIN"))["theme"] == "garden"
+        look = await call("PUT", "/menu-design", role="ADMIN", json={"theme": "charcoal", "layout": "list", "headline": "  Fresh   from the grill ", "featured": [5, 5, 3], "badges": {"5": "chef"}, "category_order": ["Drinks"]})
+        assert look["headline"] == "Fresh from the grill" and look["featured"] == [5, 3] and look["badges"] == {"5": "chef"}
+        await call("PUT", "/menu-design", 422, role="ADMIN", json={"theme": "neon"})
+        await call("PUT", "/menu-design", 422, role="ADMIN", json={"badges": {"5": "spicy"}})
+        await call("PUT", "/menu-design", 422, role="ADMIN", json={"featured": [1, 2, 3, 4, 5, 6, 7]})
+        shown = (await call("GET", "/public/state?table_number=2"))["config"]["menu_design"]
+        assert shown["theme"] == "charcoal" and shown["layout"] == "list" and shown["category_order"] == ["Drinks"]
+        # Printed menu settings.
+        await call("GET", "/menu-print-settings", 403, role="WAITER")
+        assert (await call("GET", "/menu-print-settings", role="ADMIN"))["format"] == "full"
+        printed = await call("PUT", "/menu-print-settings", role="ADMIN", json={"format": "board", "specials": [1, 2], "price_prefix": "Rs", "footer_ur": "شکریہ"})
+        assert printed["format"] == "board" and printed["price_prefix"] == "Rs" and printed["footer_ur"] == "شکریہ"
+        await call("PUT", "/menu-print-settings", 422, role="ADMIN", json={"columns": 3})
+        await call("PUT", "/menu-print-settings", 422, role="ADMIN", json={"specials": [1, 2, 3, 4, 5]})
+        checks += 2
         saved = await call("GET", "/config", role="ADMIN")
         rates = {key: saved[key] for key in ("cash_tax_rate", "card_tax_rate", "service_charge_rate")}
         await call("PATCH", "/config/tax", role="ADMIN", json={**rates, "require_table_code": True})

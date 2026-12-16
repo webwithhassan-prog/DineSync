@@ -204,6 +204,20 @@ class PrintSettings(Base):
     note_ur = Column(String(120), default="", nullable=False)
     style = Column(String(20), default="forest", nullable=False)
 
+
+class MenuDesign(Base):
+    """How the guest menu looks on phones: theme, layout, picks and badges."""
+    __tablename__ = "menu_design"
+    id = Column(Integer, primary_key=True)
+    options = Column(JSON, default=dict, nullable=False)
+
+
+class MenuPrintSettings(Base):
+    """How the owner likes the printed menu: format, sections shown and wording."""
+    __tablename__ = "menu_print_settings"
+    id = Column(Integer, primary_key=True)
+    options = Column(JSON, default=dict, nullable=False)
+
 class RefundRequestKey(Base):
     __tablename__ = "refund_request_keys"
     key = Column(String(100), primary_key=True)

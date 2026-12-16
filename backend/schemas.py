@@ -371,6 +371,69 @@ class PrintSettingsIn(BaseModel):
             raise ValueError("The logo picture could not be read")
         return value
 
+class MenuDesignIn(BaseModel):
+    theme: Literal["garden", "saffron", "charcoal", "ocean"] = "garden"
+    layout: Literal["cards", "list", "grid", "classic"] = "cards"
+    font: Literal["classic", "elegant", "modern"] = "classic"
+    hero: Literal["full", "compact"] = "full"
+    sections: bool = False
+    show_descriptions: bool = True
+    headline: str = Field(default="", max_length=60)
+    headline_ur: str = Field(default="", max_length=60)
+    tagline: str = Field(default="", max_length=140)
+    tagline_ur: str = Field(default="", max_length=140)
+    featured_title: str = Field(default="", max_length=40)
+    featured: list[int] = Field(default_factory=list, max_length=6)
+    badges: dict[int, Literal["new", "popular", "chef", "value"]] = Field(default_factory=dict, max_length=300)
+    category_order: list[str] = Field(default_factory=list, max_length=60)
+
+    @field_validator("headline", "headline_ur", "tagline", "tagline_ur", "featured_title")
+    @classmethod
+    def strip_text(cls, value: str) -> str:
+        return " ".join(value.split())
+
+    @field_validator("category_order")
+    @classmethod
+    def short_names(cls, value: list[str]) -> list[str]:
+        return [name.strip()[:50] for name in value if name.strip()]
+
+    @field_validator("featured")
+    @classmethod
+    def unique_ids(cls, value: list[int]) -> list[int]:
+        return list(dict.fromkeys(value))
+
+
+class MenuPrintSettingsIn(BaseModel):
+    format: Literal["full", "half", "board", "specials"] = "full"
+    style: Literal["forest", "classic", "mono"] = "forest"
+    columns: Literal[1, 2] = 2
+    text_size: Literal["small", "normal", "large"] = "normal"
+    price_prefix: Literal["PKR", "Rs", "none"] = "PKR"
+    title: str = Field(default="", max_length=60)
+    subtitle: str = Field(default="Menu", max_length=80)
+    footer: str = Field(default="", max_length=160)
+    footer_ur: str = Field(default="", max_length=160)
+    specials_heading: str = Field(default="Today's specials", max_length=40)
+    show_descriptions: bool = True
+    show_urdu: bool = True
+    show_details: bool = True
+    show_order_line: bool = True
+    hide_sold_out: bool = False
+    hidden_categories: list[str] = Field(default_factory=list, max_length=60)
+    hidden_items: list[int] = Field(default_factory=list, max_length=1000)
+    specials: list[int] = Field(default_factory=list, max_length=4)
+
+    @field_validator("title", "subtitle", "footer", "footer_ur", "specials_heading")
+    @classmethod
+    def strip_text(cls, value: str) -> str:
+        return " ".join(value.split())
+
+    @field_validator("hidden_categories")
+    @classmethod
+    def short_names(cls, value: list[str]) -> list[str]:
+        return [name.strip()[:50] for name in value if name.strip()]
+
+
 class PrintSettingsOut(PrintSettingsIn):
     class Config:
         from_attributes = True

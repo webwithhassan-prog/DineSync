@@ -3,6 +3,7 @@ import { Printer, FileDown, ImageDown, FileCode2, Upload, Trash2, RefreshCw, Ale
 import api from '../services/api';
 import { useDineSync } from '../context/DineSyncContext';
 import { Notice } from '../components/Ui';
+import PrintTabs from '../components/PrintTabs';
 import { STYLES, FORMATS, SheetPage, SingleCard, planPages, cardSize } from '../components/QrCardArt';
 import { downloadPdf, downloadPng, downloadSvg, printPages } from '../utils/qrExport';
 import { defaultQrHost, isThisComputerOnly, isLocalNetwork, tableLink } from '../utils/qrLink';
@@ -123,6 +124,7 @@ export default function QrPrintView() {
     <header className="ds-page-heading">
       <div><p className="ds-eyebrow">PRINT AND DOWNLOAD</p><h1>Table QR cards</h1><p className="ds-description">Choose a format, see exactly what will print, then print or download.</p></div>
     </header>
+    <PrintTabs />
 
     {loadError && <Notice>{loadError}</Notice>}
     {error && <Notice>{error}</Notice>}
