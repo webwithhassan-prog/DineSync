@@ -1,11 +1,12 @@
-# Render Blueprint for a test copy of DineSync (free plan). The database is on Neon.
-# Free plan: the API sleeps when idle and the disk resets, so file backups are off.
+# Render Blueprint for the online copy of DineSync. The database is on Neon.
+# The API is on the paid Starter plan (US$7/month) so it never sleeps; its disk still
+# resets on each deploy, so file backups are off. The screens are a free static site.
 services:
   # FastAPI backend: orders, sign-ins, live updates (WebSockets).
   - type: web
     name: dinesync-api
     runtime: python
-    plan: free
+    plan: starter
     rootDir: backend
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*"
