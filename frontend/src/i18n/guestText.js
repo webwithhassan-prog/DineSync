@@ -41,7 +41,7 @@ export const ur = {
  'FROM OUR MENU':'ہمارے مینو سے','Pull up a chair.':'تشریف رکھیں۔','FIND YOUR NEXT FAVORITE':'اپنی نئی پسند تلاش کریں',
  'On the menu':'ہمارا مینو','Favorites':'پسندیدہ','What are you craving?':'آج کیا کھانے کا دل ہے؟','Search dishes':'کھانا تلاش کریں','Clear search':'تلاش صاف کریں',
  'Menu categories':'مینو کی اقسام','All':'سب','Starters':'ابتدائی پکوان','Mains':'مرکزی پکوان','BBQ':'باربی کیو','Burgers':'برگر','Drinks':'مشروبات','Desserts':'میٹھے',
- 'Your saved favorites':'آپ کے پسندیدہ پکوان','Something for every appetite':'ہر ذائقے کے لیے کچھ خاص','{count} dishes':'{count} پکوان',
+ 'Your saved favorites':'آپ کے پسندیدہ پکوان','Tap a dish for details':'تفصیل کے لیے پکوان پر ٹیپ کریں','{count} dishes':'{count} پکوان',
  'Keep your favorites close':'اپنی پسند محفوظ رکھیں','Nothing matches just yet':'کوئی پکوان نہیں ملا','Explore all dishes':'تمام پکوان دیکھیں',
  'Tap the heart on a dish to save it for your next visit.':'اگلی بار کے لیے پکوان محفوظ کرنے کو دل کے نشان پر دبائیں۔',
  'Try another search or explore a different category.':'دوسرا نام تلاش کریں یا دوسری قسم دیکھیں۔','Sold out for now':'فی الحال دستیاب نہیں','Only {count} left':'صرف {count} باقی',
