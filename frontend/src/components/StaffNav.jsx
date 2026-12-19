@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { LayoutGrid, ChefHat, CreditCard, ReceiptText, Settings2, Store, QrCode, Volume2, VolumeX, LogOut, ArrowUpRight, ChevronRight, Gift } from 'lucide-react';
-import api, { staffUser, getRestaurant } from '../services/api';
+import api, { staffUser, clearStaff, getRestaurant } from '../services/api';
 import { useDineSync } from '../context/DineSyncContext';
 import { Brand } from './Ui';
 
@@ -32,7 +32,7 @@ export default function StaffNav() {
   const allowed = links.filter(link => link[3].includes(user.role));
   const current = links.find(link => link[0] === pathname)?.[1] || pageTitles[pathname] || 'Workspace';
   const restaurant = state.config?.restaurant_name || 'Restaurant workspace';
-  const signOut = async () => { setSigningOut(true); try { await api.post('/auth/logout'); } finally { sessionStorage.removeItem('dinesync_token'); sessionStorage.removeItem('dinesync_user'); window.location.reload(); } };
+  const signOut = async () => { setSigningOut(true); try { await api.post('/auth/logout'); } finally { clearStaff(); window.location.reload(); } };
   const navigation = allowed.map(([path,label,Icon]) => <Link key={path} to={path} aria-current={pathname === path ? 'page' : undefined} className={`ds-nav-link ${pathname === path ? 'is-active' : ''}`}><Icon size={19} strokeWidth={1.7}/><span>{label}</span>{pathname === path && <ChevronRight size={15} className="ds-nav-arrow"/>}</Link>);
   return <>
     <aside className="ds-sidebar"><Link to={allowed[0]?.[0] || '/admin'} className="ds-brand-link" aria-label="DineSync workspace"><Brand light/></Link><div className="ds-restaurant-context"><span className="ds-context-icon"><Store size={19}/></span><div><small>YOUR WORKSPACE</small><strong title={restaurant}>{restaurant}</strong></div></div><p className="ds-nav-caption">WORKSPACE</p>{['ADMIN','DEVELOPER'].includes(user.role)&&<a href="/manage?section=Setup" className="ds-platform-link">Restaurant setup <ArrowUpRight size={16}/></a>}<nav aria-label="Main navigation" className="ds-desktop-nav">{navigation}</nav><div className="ds-sidebar-bottom">{user.role === 'DEVELOPER' && getRestaurant() !== 'main' && <a href="/developer?restaurant=main" className="ds-platform-link">All restaurants <ArrowUpRight size={16}/></a>}<div className="ds-sidebar-note"><span className={`ds-status-dot ${isWsConnected ? '' : 'is-offline'}`}/><div><strong>{isWsConnected ? 'Connected to your restaurant' : 'Checking for updates'}</strong><small>{isWsConnected ? 'Your team stays in sync.' : 'Updates refresh periodically.'}</small></div></div><div className="ds-user"><span className="ds-avatar">{(user.name || user.username || 'U').slice(0,2).toUpperCase()}</span><div><strong>{user.name || user.username}</strong><small>{user.role.toLowerCase()}</small></div><button className="ds-icon-button ds-icon-dark" aria-label="Sign out" title="Sign out" onClick={signOut} disabled={signingOut}><LogOut size={18}/></button></div></div></aside>

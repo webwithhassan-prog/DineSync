@@ -1,5 +1,5 @@
 import { serverDate } from '../utils/time';
-import { staffUser, getRestaurant } from '../services/api';
+import { staffUser, staffToken, getRestaurant } from '../services/api';
 import { useLocation } from 'react-router-dom';
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
@@ -113,7 +113,7 @@ export function DineSyncProvider({ children }) {
   const debouncedRefreshTimeoutRef = useRef(null);
 
   const previousSnapshotRef = useRef(null);
-  const requestScope = () => `${window.location.pathname}${window.location.search}:${sessionStorage.getItem('dinesync_token') || ''}`;
+  const requestScope = () => `${window.location.pathname}${window.location.search}:${staffToken()}`;
 
   // Discard responses from a previous route or login session.
   // Merge overlapping refreshes (socket, polling, user).

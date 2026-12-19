@@ -17,6 +17,7 @@ ADDITIONS = {
         "setup_completed": "BOOLEAN NOT NULL DEFAULT 0",
         "require_table_code": "BOOLEAN NOT NULL DEFAULT 0",
         "simple_mode": "BOOLEAN NOT NULL DEFAULT 1",
+        "guest_can_open_table": "BOOLEAN NOT NULL DEFAULT 0",
         "loyalty_enabled": "BOOLEAN NOT NULL DEFAULT 0",
         "loyalty_target": "INTEGER NOT NULL DEFAULT 5",
         "loyalty_reward": "TEXT NOT NULL DEFAULT 'Complimentary drink'",

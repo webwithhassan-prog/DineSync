@@ -85,6 +85,8 @@ class RestaurantConfig(Base):
     require_table_code = Column(Boolean, default=False, nullable=False)
     # On: hide advanced tools on staff screens for new teams.
     simple_mode = Column(Boolean, default=True, nullable=False)
+    # On: scanning a free table's QR opens the table, so the waiter need not open it first.
+    guest_can_open_table = Column(Boolean, default=False, nullable=False)
     loyalty_enabled = Column(Boolean, default=False, nullable=False)
     loyalty_target = Column(Integer, default=5, nullable=False)
     loyalty_reward = Column(String(160), default="Complimentary drink", nullable=False)

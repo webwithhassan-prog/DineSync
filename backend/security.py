@@ -62,16 +62,20 @@ def issue_session(db, role, username=None, hours=8):
                          role=role, expires_at=datetime.utcnow() + timedelta(hours=hours)))
     return token
 
-def authenticate(username, password, db):
+REMEMBER_HOURS = 24 * 30
+
+def authenticate(username, password, db, remember=False):
     account = db.get(StaffAccount, username.strip().lower())
     valid = verify_password(password, account.password_hash if account else DUMMY_HASH)
     if not account or not valid or not account.active:
         raise HTTPException(401, "Incorrect username or password")
-    token = issue_session(db, account.role, account.username)
+    # The platform owner's account always uses the short session.
+    remember = remember and account.role != "DEVELOPER"
+    token = issue_session(db, account.role, account.username, REMEMBER_HOURS if remember else 8)
     db.add(AuditEvent(actor=account.username, action="SIGN_IN"))
     db.query(AccessSession).filter(AccessSession.expires_at < datetime.utcnow()).delete()
     db.commit()
-    return {"token": token, "role": account.role, "username": account.username, "name": account.name}
+    return {"token": token, "role": account.role, "username": account.username, "name": account.name, "remembered": remember}
 
 def principal(token, db):
     if not token: return None

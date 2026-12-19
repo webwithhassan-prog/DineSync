@@ -6,17 +6,33 @@ $volume = 'dinesync-pgdata'
 $image = 'postgres:17-alpine'
 $envFile = Join-Path $PSScriptRoot 'backend\.env'
 
+# True if a docker command succeeds. With 'Stop', Windows PowerShell treats anything docker
+# prints as an error and ends the script, so a check that may fail must run with 'Continue'.
+function Test-Docker {
+    $ErrorActionPreference = 'Continue'
+    & docker @args *> $null
+    return ($LASTEXITCODE -eq 0)
+}
+
+# Docker Desktop can leave these socket files behind after a shutdown and then crash on start.
+# Docker makes them again. Only call this while Docker Desktop is closed.
+function Clear-DockerLeftovers {
+    $folder = Join-Path $env:LOCALAPPDATA 'Docker\run'
+    foreach ($name in 'dockerEthernetVfkit', 'dockerInference', 'sailor-ingest.sock', 'userAnalyticsOtlpHttp.sock') {
+        Remove-Item -LiteralPath (Join-Path $folder $name) -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Start-DockerEngine {
-    docker info --format '{{.ServerVersion}}' *> $null
-    if ($LASTEXITCODE -eq 0) { return }
+    if (Test-Docker info) { return }
     $desktop = @("$env:LOCALAPPDATA\Programs\DockerDesktop\Docker Desktop.exe", "$env:ProgramFiles\Docker\Docker\Docker Desktop.exe") | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     if (-not $desktop) { throw 'Docker Desktop is not installed. Install it, or switch DineSync back to SQLite (remove DATABASE_URL from backend\.env).' }
-    Write-Host 'Starting Docker Desktop...'
+    if (-not (Get-Process -Name 'Docker Desktop', 'com.docker.backend' -ErrorAction SilentlyContinue)) { Clear-DockerLeftovers }
+    Write-Host 'Starting Docker Desktop. This can take a minute or two...'
     Start-Process -FilePath $desktop
     for ($i = 0; $i -lt 90; $i++) {
         Start-Sleep -Seconds 2
-        docker info --format '{{.ServerVersion}}' *> $null
-        if ($LASTEXITCODE -eq 0) { return }
+        if (Test-Docker info) { return }
     }
     throw 'Docker Desktop did not start. Open it, wait until it says "Engine running", then try again.'
 }
@@ -57,8 +73,7 @@ if (-not $exists) {
     docker start $container | Out-Null
 }
 for ($i = 0; $i -lt 60; $i++) {
-    docker exec $container pg_isready -U $user -d $database *> $null
-    if ($LASTEXITCODE -eq 0) { Write-Host 'PostgreSQL is ready.' -ForegroundColor Green; exit 0 }
+    if (Test-Docker exec $container pg_isready -U $user -d $database) { Write-Host 'PostgreSQL is ready.' -ForegroundColor Green; exit 0 }
     Start-Sleep -Seconds 1
 }
 throw 'PostgreSQL did not become ready. Check the container log: docker logs dinesync-postgres'

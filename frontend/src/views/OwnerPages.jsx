@@ -71,7 +71,7 @@ const faqs = [
   ['Does DineSync take card payments?', 'It records cash and card-machine payments. Cards are charged on your own card machine; DineSync does not charge cards itself.'],
   ['Does it need the internet?', 'It needs a network. It can run on your restaurant Wi-Fi from one computer, or online from a hosted server.'],
   ['What happens if the Wi-Fi drops while a guest is ordering?', 'The guest sees a warning and the cart is kept. When they try again the same order is sent once, never twice.'],
-  ['Do guests need a table code?', 'Not by default: once a waiter opens the table, its QR is enough. You can switch on “Guests need a table code” in Cashier → Tax & Settings. Lite cafés never need one.'],
+  ['Do guests need a table code?', 'Not by default: once a waiter opens the table, its QR is enough. You can switch on “Guests need a table code” in Manage → Settings, or let guests open a free table themselves by scanning. Lite cafés never need one.'],
   ['Can guests change prices or order to another table?', 'No. The server checks every price, and a guest can only join a table that staff have opened.'],
   ['Can a waiter see sales or change the menu?', 'No. Each person signs in with their own account and sees only the screens for their role.'],
   ['What if the computer breaks?', 'Automatic backups are kept on that computer. For real protection, ask your administrator to set up a copy on a separate drive or online storage.'],

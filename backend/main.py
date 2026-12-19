@@ -192,7 +192,7 @@ async def guarded_request(request: Request, call_next):
 
 @app.post("/auth/login")
 def login(payload: schemas.LoginRequest, db: Session = Depends(get_db)):
-    return security.authenticate(payload.username, payload.password, db)
+    return security.authenticate(payload.username, payload.password, db, payload.remember)
 
 @app.post("/auth/logout")
 def logout(request: Request, db: Session = Depends(get_db)):
@@ -231,6 +231,7 @@ def public_state(table_number: int, request: Request, db: Session = Depends(get_
                        "cash_tax_rate": cfg.cash_tax_rate, "card_tax_rate": cfg.card_tax_rate,
                        "service_charge_rate": cfg.service_charge_rate, "subscription_status": cfg.subscription_status,
                        "require_table_code": bool(cfg.require_table_code), "simple_mode": bool(cfg.simple_mode),
+                       "guest_can_open_table": bool(cfg.guest_can_open_table),
                        "menu_design": menu_design(db)}}
 
 # Live updates (WebSockets)
@@ -624,9 +625,12 @@ async def update_tax_config(req: schemas.TaxConfigUpdate, db: Session = Depends(
 
 @app.patch("/config/preferences", response_model=schemas.RestaurantConfigOut)
 async def update_preferences(req: schemas.PreferencesUpdate, db: Session = Depends(get_db)):
-    """Simple mode hides advanced tools on staff screens for this restaurant. Admin only."""
+    """Restaurant switches: simple staff screens, table code, guests opening tables. Admin only."""
     cfg = get_restaurant_config(db)
-    cfg.simple_mode = req.simple_mode
+    for field in ("simple_mode", "require_table_code", "guest_can_open_table"):
+        value = getattr(req, field)
+        if value is not None:
+            setattr(cfg, field, bool(value))
     db.commit()
     db.refresh(cfg)
     await manager.broadcast({"event": "STATE_UPDATED", "type": "PREFERENCES_UPDATED"})
@@ -1162,14 +1166,17 @@ def verify_table_pin(table_number: int, req: schemas.VerifyPinRequest, db: Sessi
     qr_ok = bool(key and req.qr_token and secrets.compare_digest(key.token, req.qr_token))
     # Lite: the table QR alone admits a guest and starts the visit.
     lite_qr = cfg.subscription_tier == "LITE" and qr_ok
+    # Owner setting: a guest scanning a free table's QR opens it (no code needed while it is on).
+    self_open = qr_ok and not active and cfg.guest_can_open_table and not cfg.require_table_code
     # Other plans: the table must be open (plus the code, if required).
     open_qr = qr_ok and bool(active) and not cfg.require_table_code
     code_ok = bool(active) and bool(req.pin) and req.pin.strip() == table.active_pin
-    if not (lite_qr or open_qr or code_ok):
+    if not (lite_qr or self_open or open_qr or code_ok):
         if qr_ok and not active and not req.pin and not cfg.require_table_code:
             raise HTTPException(403, "This table is not open yet. Please ask your waiter.")
         raise HTTPException(403, "Incorrect table code. Please ask your waiter.")
-    if not active:
+    opened = not active
+    if opened:
         active = models.TableSession(table_id=table.id, table_number=table_number)
         db.add(active)
         table.status = "OCCUPIED"
@@ -1177,6 +1184,9 @@ def verify_table_pin(table_number: int, req: schemas.VerifyPinRequest, db: Sessi
         db.flush()
     token = security.guest_access(active.id, db)
     db.commit()
+    if opened:
+        # Floor and Cashier see the table turn busy without a refresh.
+        run_async(manager.broadcast, {"event": "STATE_UPDATED", "type": "TABLE_OPENED", "table_number": table_number})
     return {"valid": True, "guest_token": token}
 
 @app.post("/tables/{table_number}/alert")

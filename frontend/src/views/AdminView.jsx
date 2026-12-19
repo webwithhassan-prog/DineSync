@@ -40,7 +40,6 @@ import {
   deleteMenuItem,
   toggleMenuItem,
   updateTaxConfig,
-  updatePreferences,
   createTable,
   updateTable,
   deleteTable,
@@ -183,7 +182,6 @@ export default function AdminView() {
     cash_tax_rate: cashTaxRate,
     card_tax_rate: cardTaxRate,
     service_charge_rate: serviceChargeRate,
-    require_table_code: !!state?.config?.require_table_code,
   });
 
   useEffect(() => {
@@ -192,7 +190,6 @@ export default function AdminView() {
         cash_tax_rate: state.config.cash_tax_rate ?? 5.0,
         card_tax_rate: state.config.card_tax_rate ?? 16.0,
         service_charge_rate: state.config.service_charge_rate ?? 0.0,
-        require_table_code: !!state.config.require_table_code,
       });
     }
   }, [state?.config]);
@@ -204,10 +201,9 @@ export default function AdminView() {
         cash_tax_rate: parseFloat(taxForm.cash_tax_rate),
         card_tax_rate: parseFloat(taxForm.card_tax_rate),
         service_charge_rate: parseFloat(taxForm.service_charge_rate || 0),
-        require_table_code: !!taxForm.require_table_code,
       });
       refreshState();
-      showToast('Tax and guest access settings saved.', 'success');
+      showToast('Tax rates saved.', 'success');
     } catch (err) {
       showToast(`Failed to save tax rates: ${err.message}`, 'alert');
     }
@@ -572,7 +568,7 @@ export default function AdminView() {
                 />
               )}
               <Percent className="w-3.5 h-3.5" />
-              <span>Tax & settings</span>
+              <span>Tax rates</span>
             </button>
 
             <button
@@ -1112,8 +1108,8 @@ export default function AdminView() {
                   <Percent className="w-5 h-5" />
                 </span>
                 <div>
-                  <h3 className="font-bold text-base text-zinc-900">Custom Tax Engine & Billing Configuration</h3>
-                  <p className="text-xs text-zinc-500">Configure real-time tax percentages for Cash vs Card transactions</p>
+                  <h3 className="font-bold text-base text-zinc-900">Tax and service charge</h3>
+                  <p className="text-xs text-zinc-500">The rates added to every bill. Press Save rates after changing them.</p>
                 </div>
               </div>
             </div>
@@ -1180,49 +1176,10 @@ export default function AdminView() {
                 </div>
               </div>
 
-              {/* Simple screens: hides advanced tools for the whole team. Saves at once. */}
-              <label className="flex items-start gap-3 bg-zinc-50 rounded-2xl p-4 border border-zinc-200/80 cursor-pointer">
-                <input
-                  type="checkbox"
-                  className="mt-1 h-5 w-5 shrink-0 accent-emerald-800"
-                  checked={simpleMode}
-                  onChange={async (e) => {
-                    const turnOn = e.target.checked;
-                    try {
-                      await updatePreferences({ simple_mode: turnOn });
-                      refreshState();
-                      showToast(turnOn ? 'Simple screens on' : 'Advanced tools shown', 'success');
-                    } catch (err) {
-                      showToast(`Could not save: ${err.message}`, 'alert');
-                    }
-                  }}
-                />
-                <span>
-                  <span className="text-sm font-bold text-zinc-900 block">Simple screens</span>
-                  <span className="text-xs text-zinc-600 block mt-1">
-                    On: staff see only what a busy shift needs. Free tables fold into one line, and the custom tax box and kitchen station filters are hidden.
-                    Off: every advanced tool is shown.
-                  </span>
-                </span>
-              </label>
-
-              {/* How guests join a table */}
-              <label className="flex items-start gap-3 bg-zinc-50 rounded-2xl p-4 border border-zinc-200/80 cursor-pointer">
-                <input
-                  type="checkbox"
-                  className="mt-1 h-5 w-5 shrink-0 accent-emerald-800"
-                  checked={!!taxForm.require_table_code}
-                  onChange={(e) => setTaxForm({ ...taxForm, require_table_code: e.target.checked })}
-                />
-                <span>
-                  <span className="text-sm font-bold text-zinc-900 block">Guests need a table code</span>
-                  <span className="text-xs text-zinc-600 block mt-1">
-                    Off: a guest who scans the QR of a table your staff have opened can order straight away.
-                    On: the guest must also enter the four-digit code your waiter gives them.
-                    {state?.config?.subscription_tier === 'LITE' ? ' On the Lite plan the QR always connects directly, so this switch has no effect.' : ''}
-                  </span>
-                </span>
-              </label>
+              <p className="text-xs text-zinc-600">
+                Guest access (table codes, guests opening tables) and simple screens are now in{' '}
+                <a className="font-semibold text-emerald-900 underline" href="/manage?section=Settings">Manage, Settings</a>. They save as soon as you change them.
+              </p>
 
               {/* Quick Tax Preset Chips */}
               <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
@@ -1250,7 +1207,7 @@ export default function AdminView() {
                   className="px-5 py-2.5 rounded-xl bg-zinc-950 hover:bg-zinc-900 text-white text-xs font-bold shadow-md transition-all flex items-center gap-2 active:scale-95"
                 >
                   <Save className="w-4 h-4" />
-                  <span>Save Tax Rates</span>
+                  <span>Save rates</span>
                 </button>
               </div>
             </form>

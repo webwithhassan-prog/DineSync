@@ -3,11 +3,30 @@ import axios from 'axios';
 export const getRestaurant = () => {
   const selected = new URLSearchParams(window.location.search).get('restaurant');
   if (selected) sessionStorage.setItem('active_restaurant', selected);
-  return selected || sessionStorage.getItem('active_restaurant') || 'main';
+  return selected || sessionStorage.getItem('active_restaurant') || (window.location.pathname.startsWith('/table/') ? null : readRemembered()?.restaurant) || 'main';
+};
+// Staff sign-in. Kept for this tab, or for this device when "Keep me signed in" is ticked.
+// A remembered sign-in belongs to one restaurant and is ignored for any other.
+const REMEMBERED = 'dinesync_staff';
+function readRemembered() { try { return JSON.parse(localStorage.getItem(REMEMBERED)); } catch { return null; } }
+const remembered = () => { const saved = readRemembered(); return saved?.token && saved.restaurant === getRestaurant() ? saved : null; };
+export const staffToken = () => sessionStorage.getItem('dinesync_token') || remembered()?.token || '';
+export const saveStaff = (data) => {
+  const { token, ...user } = data;
+  sessionStorage.setItem('dinesync_token', token); sessionStorage.setItem('dinesync_user', JSON.stringify(user));
+  try {
+    if (data.remembered) localStorage.setItem(REMEMBERED, JSON.stringify({ token, user, restaurant: getRestaurant() }));
+    else localStorage.removeItem(REMEMBERED);
+  } catch { /* Device storage may be disabled; the sign-in still works in this tab. */ }
+};
+export const clearStaff = () => {
+  const token = staffToken();
+  sessionStorage.removeItem('dinesync_token'); sessionStorage.removeItem('dinesync_user');
+  if (readRemembered()?.token === token) localStorage.removeItem(REMEMBERED);
 };
 export const scopedKey = (key) => `${getRestaurant()}:${key}`;
 const guestToken = (table) => sessionStorage.getItem(scopedKey(`guest_token_${table}`)) || '';
-export const staffUser = () => { try { return JSON.parse(sessionStorage.getItem('dinesync_user')); } catch { return null; } };
+export const staffUser = () => { try { return JSON.parse(sessionStorage.getItem('dinesync_user')) || remembered()?.user || null; } catch { return null; } };
 
 // Work out the API host so it works on localhost and over Wi-Fi.
 const getApiBaseUrl = () => {
@@ -35,7 +54,7 @@ const api = axios.create({
 
 api.interceptors.request.use((config) => {
   config.headers['X-Restaurant'] = config.url.startsWith('/developer') ? 'main' : getRestaurant();
-  const token = sessionStorage.getItem('dinesync_token');
+  const token = staffToken();
   if (token && !window.location.pathname.startsWith('/table/')) config.headers.Authorization = `Bearer ${token}`;
   const table = config.url.match(/\/tables\/(\d+)/)?.[1] || window.location.pathname.match(/^\/table\/(\d+)/)?.[1];
   if (table) config.headers['X-Guest-Token'] = guestToken(table);
@@ -52,7 +71,7 @@ api.interceptors.response.use(response => response, error => {
   // No reply (Wi-Fi drop or timeout): replace the raw "Network Error".
   if (!error.response && error.code !== 'ERR_CANCELED') error.message = 'No connection to the restaurant. Check your Wi-Fi and try again.';
   if (error.response?.status === 401 && error.config?.url !== '/auth/login') {
-    sessionStorage.removeItem('dinesync_token'); sessionStorage.removeItem('dinesync_user');
+    clearStaff();
     window.dispatchEvent(new Event('dinesync-auth'));
   }
   return Promise.reject(error);
@@ -60,7 +79,7 @@ api.interceptors.response.use(response => response, error => {
 
 export const fetchState = async () => {
   const table = window.location.pathname.match(/^\/table\/(\d+)/)?.[1];
-  if (!table && !sessionStorage.getItem('dinesync_token')) return { tables: [], menu_items: [], active_sessions: [], active_orders: [], notifications: [], daily_stats: {} };
+  if (!table && !staffToken()) return { tables: [], menu_items: [], active_sessions: [], active_orders: [], notifications: [], daily_stats: {} };
   const res = table ? await api.get('/public/state', { params: { table_number: table }, headers: { 'X-Guest-Token': guestToken(table) } }) : await api.get('/state');
   return res.data;
 };

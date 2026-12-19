@@ -227,13 +227,17 @@ class RestaurantConfigOut(BaseModel):
     service_charge_rate: float = 0.0
     require_table_code: bool = False
     simple_mode: bool = True
+    guest_can_open_table: bool = False
 
     class Config:
         from_attributes = True
 
 
 class PreferencesUpdate(BaseModel):
-    simple_mode: bool
+    # Each setting is optional: missing means unchanged, so one switch can save on its own.
+    simple_mode: Optional[bool] = None
+    require_table_code: Optional[bool] = None
+    guest_can_open_table: Optional[bool] = None
 
 
 class TaxConfigUpdate(BaseModel):
@@ -328,6 +332,7 @@ class UpdateClientRequest(BaseModel):
 class LoginRequest(BaseModel):
     username: str = Field(min_length=1, max_length=80)
     password: str = Field(min_length=1, max_length=256)
+    remember: bool = False  # keep this device signed in
 
 class RefundRequest(BaseModel):
     request_id: str = Field(min_length=16, max_length=100)

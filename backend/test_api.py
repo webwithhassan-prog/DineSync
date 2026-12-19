@@ -6,6 +6,8 @@ responses without opening network sockets. Windows uses a polling selector solel
 for this test runner because the restricted host cannot create asyncio's socketpair.
 """
 import asyncio
+import hashlib
+from datetime import datetime
 import faulthandler
 faulthandler.dump_traceback_later(30, repeat=False)
 import os
@@ -102,6 +104,28 @@ async def run_tests():
         unopened = await client.post("/tables/1/verify-pin", headers={"X-Restaurant": "main"}, json={"qr_token": qr1})
         assert unopened.status_code == 403 and "not open yet" in unopened.text
         checks += 1
+        # Keep me signed in: 30 days when ticked, 8 hours otherwise.
+        for remember, hours in ((True, 720), (False, 8)):
+            signed = await client.post("/auth/login", headers={"X-Restaurant": "main"}, json={"username": "waiter", "password": "Strong-test-password-123", "remember": remember})
+            assert signed.status_code == 200 and signed.json()["remembered"] is remember, signed.text
+            with SessionLocal() as check_db:
+                row = check_db.get(security.AccessSession, hashlib.sha256(signed.json()["token"].encode()).hexdigest())
+                left = (row.expires_at - datetime.utcnow()).total_seconds() / 3600
+            assert hours - 1 < left <= hours
+            checks += 1
+        # Owner setting: guests may open a free table by scanning its QR. Off by default; owner only.
+        assert (await call("GET", "/config", role="ADMIN"))["guest_can_open_table"] is False
+        await call("PATCH", "/config/preferences", 403, role="WAITER", json={"guest_can_open_table": True})
+        qr5 = (await call("GET", "/tables/5/qr-token", role="ADMIN"))["qr_token"]
+        await call("PATCH", "/config/preferences", role="ADMIN", json={"guest_can_open_table": True, "require_table_code": True})
+        await call("POST", "/tables/5/verify-pin", 403, json={"qr_token": qr5})  # a required code still wins
+        prefs = await call("PATCH", "/config/preferences", role="ADMIN", json={"require_table_code": False})
+        assert prefs["guest_can_open_table"] is True and prefs["require_table_code"] is False and prefs["simple_mode"] is True, "One switch must not change the others"
+        await call("POST", "/tables/5/verify-pin", 403, json={"qr_token": "not-this-table"})
+        assert (await call("POST", "/tables/5/verify-pin", json={"qr_token": qr5}))["guest_token"]
+        assert (await call("GET", "/public/state?table_number=5"))["config"]["guest_can_open_table"] is True
+        assert any(t["table_number"] == 5 and t["status"] == "OCCUPIED" for t in (await call("GET", "/state", role="WAITER"))["tables"])
+        await call("PATCH", "/config/preferences", role="ADMIN", json={"guest_can_open_table": False})
         # Replacing a table's QR makes old printed cards stop working; only the owner may do it.
         await call("POST", "/tables/91/qr-token/replace", 403, role="WAITER")
         replaced = (await call("POST", "/tables/91/qr-token/replace", role="ADMIN"))["qr_token"]

@@ -34,7 +34,7 @@ These are the standard monthly prices per restaurant in Pakistani rupees. The pl
 
 1. In the staff workspace, open **Table QR** and select the table. On a local Wi-Fi installation, point the QR host at the restaurant computer’s Wi-Fi address and port 5173. A hosted installation uses its public address.
 2. Put the correct QR at each table. Scan it with a guest phone and check the restaurant name and table number. A guest at a different table should use that table’s own code.
-3. On Pro and Enterprise, open the table in **Floor** when guests sit down. A guest who scans that table’s QR can then connect with one tap. If you would rather guests also enter a code, switch on **Guests need a table code** under **Cashier → Tax & Settings** and have the waiter give them the table’s current code. On Lite, guests with the table’s valid QR can connect directly.
+3. On Pro and Enterprise, open the table in **Floor** when guests sit down. A guest who scans that table’s QR can then connect with one tap. If you would rather guests also enter a code, switch on **Guests need a table code** under **Manage → Settings** and have the waiter give them the table’s current code. To let guests start without waiting for a waiter, switch on **Guests can open a table by scanning** in the same place; leave it off if a photographed QR code could be misused. On Lite, guests with the table’s valid QR can connect directly.
 4. Guests choose dishes and options, add a short note for the kitchen if they want one (for example “no onions”), review the cart, connect to the table and send the order. They can check its progress and request water, a waiter or the bill. A visitor without the table link should ask a team member for its QR.
 
 ## Run a practice service

@@ -241,3 +241,43 @@
 
 /* Shown while the first load retries during a server wake-up. */
 .guest-loading .guest-waking { margin-top:-6px; font-size:14px; line-height:1.6; color:#6d7564; max-width:34ch; }
+
+/* Clear menu on scan (2026-12-19): on phones the welcome is one short block and the
+   dishes start right away. Search and sections stay at the top while scrolling. */
+.guest-menu-tools { position:sticky; top:0; z-index:30; background:#faf8f2; margin-inline:-4px; padding:10px 4px 0; }
+.guest-page.is-themed .guest-menu-tools { background:var(--g-bg); }
+.guest-categories { align-items:center; }
+.guest-categories .guest-favorites-toggle { flex-shrink:0; min-height:40px; padding:8px 13px; border-radius:999px; font-size:12px; gap:6px; white-space:nowrap; }
+.guest-favorites-toggle span { font-weight:700; }
+.guest-hero-actions { flex-wrap:wrap; }
+.guest-hero-actions .guest-mobile-connect { display:none; }
+@media(max-width:760px) {
+  .guest-header-inner { min-height:64px; }
+  .guest-hero, .guest-hero.is-compact { display:block; min-height:0; padding:18px 0 6px; }
+  .guest-hero-visual, .guest-page[lang="ur"] .guest-hero-visual, .guest-hero-note, .guest-hero-copy>p:not(.ds-eyebrow) { display:none; }
+  .guest-hero-copy .ds-eyebrow { font-size:10px; letter-spacing:1.2px; }
+  .guest-hero h1, .guest-hero.is-compact h1 { font-size:27px; letter-spacing:-.6px; line-height:1.15; margin:8px 0 14px; }
+  .guest-hero h1 br { display:none; }
+  .guest-hero h1 em { margin-inline-start:.25em; }
+  .guest-hero-actions { gap:10px; align-items:center; }
+  .guest-hero-actions>.ds-button:first-child { display:none; }
+  .guest-hero-actions .guest-mobile-connect { display:inline-flex; margin:0; font-size:13px; min-height:44px; }
+  .guest-help-button { font-size:13px; min-height:44px; }
+  .guest-layout { padding-top:8px; border-top:0; }
+  .guest-menu-heading { display:none; }
+  .guest-categories { padding:12px 0 12px; }
+  .guest-menu-caption { margin-top:4px; }
+}
+@media(max-width:760px) {
+  .guest-menu-tools { padding-bottom:2px; box-shadow:0 8px 10px -10px #2c3f2a30; }
+  .guest-categories { scrollbar-width:none; }
+  .guest-categories::-webkit-scrollbar { display:none; }
+  .guest-dish { min-height:0; }
+  .guest-dish-photo { min-height:150px; }
+  .guest-dish-content .guest-dish-note { font-size:11.5px; margin-top:4px; }
+  .guest-dietary { margin-top:6px; gap:5px; }
+  .guest-dietary span { padding:3px 8px; font-size:10.5px; }
+  .guest-allergens { font-size:11px; margin-top:5px; }
+  .guest-dish-bottom { margin-top:8px; }
+}
+@media(max-width:480px) { .guest-dish-photo { width:100px; min-height:150px; } }
