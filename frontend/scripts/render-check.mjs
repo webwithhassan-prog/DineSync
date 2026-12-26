@@ -49,6 +49,14 @@ check(html.includes('آزمائشی کھانا')&&html.includes('ایک فرد �
 check(html.includes('آرڈر دیکھیں')&&!html.includes('Review your order'),'Urdu controls must be translated');
 check(!html.includes('{target}')&&!html.includes('{count}'),'Translated values must be interpolated');
 await snapshot('guest-ur',html,'ur');
+// Phone order limits, a stopped table and a cancelled order.
+fixture.lang='en';fixture.state.tables[0].guest_orders_blocked=true;
+check(rendered.guest().includes('Ordering from this table is paused'),'Guests must see that phone orders are stopped');
+fixture.state.tables[0].guest_orders_blocked=false;
+check(!rendered.guest().includes('Ordering from this table is paused'),'An open table must not show the paused message');
+fixture.lang='ur';
+for(const text of ['Waiting for your waiter to confirm','Cancelled by the restaurant','This is a large order, so your waiter will confirm it first.','This is the most you can order from your phone at once. Ask your waiter for more.'])check(Object.hasOwn(rendered.ur,text),`Missing Urdu copy: ${text}`);
+for(const [text,number] of [['You can order up to 12 of one dish at a time. Please ask your waiter for more.','12'],['You can order up to 30 items at a time. Please ask your waiter for more.','30']]){const said=rendered.translateGuestError(text,'ur');check(said!==text&&said.includes(number)&&!said.includes('{n}'),'Limit messages must be translated with their number');}
 fixture.state.receipt={total_amount:300,receipt_id:'TEST-1',restaurant_name:'Test Restaurant',payment_method:'CASH',orders:[]};
 html=rendered.guest();check(html.includes('رسید دیکھیں'),'Settled guests must be able to open their receipt');
 fixture.state.tables=[];fixture.connectionError=true;html=rendered.guest();
@@ -58,6 +66,7 @@ check(rendered.setup().includes('Save &amp; continue'),'Setup must render its fi
 await snapshot('setup',`<main class="ds-page">${rendered.setup()}</main>`);
 check(rendered.details().includes('Portion / serving size'),'Dish details must handle an empty form');
 sessionStorage.setItem('dinesync_user',JSON.stringify({username:'owner',name:'Owner',role:'ADMIN'}));
+check(rendered.navigation().includes('Change your password'),'Staff must be able to change their own password');
 check(rendered.navigation().includes('Restaurant setup'),'Owners must be able to find setup');
 sessionStorage.setItem('dinesync_user',JSON.stringify({username:'waiter',name:'Waiter',role:'WAITER'}));
 check(rendered.navigation().includes('href="/rewards"'),'Waiters must be able to find guest rewards');

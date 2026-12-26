@@ -96,6 +96,8 @@ export default function KitchenView() {
   const kitchenOrders = useMemo(() => {
     return state.active_orders
       .filter((o) => {
+        // Not for the kitchen: still waiting for staff approval, or cancelled.
+        if (['NEEDS_APPROVAL', 'CANCELLED'].includes(o.status)) return false;
         if (filterStatus === 'ACTIVE') {
           if (!['PENDING', 'COOKING', 'READY'].includes(o.status)) return false;
         }

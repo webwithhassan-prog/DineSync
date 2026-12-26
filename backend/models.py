@@ -63,6 +63,9 @@ class RestaurantTable(Base):
     pos_x = Column(Integer, default=50, nullable=True)
     pos_y = Column(Integer, default=50, nullable=True)
 
+    # On: guests at this table cannot send orders until staff allow it again.
+    guest_orders_blocked = Column(Boolean, default=False, nullable=False)
+
     sessions = relationship("TableSession", back_populates="table", cascade="all, delete-orphan")
 
 
@@ -87,6 +90,12 @@ class RestaurantConfig(Base):
     simple_mode = Column(Boolean, default=True, nullable=False)
     # On: scanning a free table's QR opens the table, so the waiter need not open it first.
     guest_can_open_table = Column(Boolean, default=False, nullable=False)
+    # Limits on what guests can send from a phone. Waiters are never limited.
+    guest_max_per_dish = Column(Integer, default=10, nullable=False)
+    guest_max_items = Column(Integer, default=30, nullable=False)
+    guest_max_orders = Column(Integer, default=3, nullable=False)  # per table in five minutes
+    # A guest order above this many rupees waits for staff approval. 0 switches it off.
+    approval_above = Column(Integer, default=10000, nullable=False)
     loyalty_enabled = Column(Boolean, default=False, nullable=False)
     loyalty_target = Column(Integer, default=5, nullable=False)
     loyalty_reward = Column(String(160), default="Complimentary drink", nullable=False)
@@ -109,7 +118,8 @@ class SaaSTenantClient(Base):
     cash_tax_rate = Column(Float, default=5.0, nullable=False)
     card_tax_rate = Column(Float, default=16.0, nullable=False)
     billing_cycle_end = Column(String(50), default="2026-12-08", nullable=False)
-
+    # What staff type to sign in to this restaurant, e.g. "kababhouse". Unique (see tenancy.fill_codes).
+    code = Column(String(30), nullable=True)
 
 
 class TableSession(Base):
@@ -137,10 +147,11 @@ class Order(Base):
     session_id = Column(Integer, ForeignKey("table_sessions.id"), nullable=False, index=True)
     table_number = Column(Integer, nullable=False, index=True)
     ordered_by = Column(String(50), nullable=False)  # GUEST, WAITER
-    status = Column(String(50), default="PENDING", nullable=False, index=True)  # PENDING, COOKING, READY, SERVED
+    status = Column(String(50), default="PENDING", nullable=False, index=True)  # NEEDS_APPROVAL, PENDING, COOKING, READY, SERVED, CANCELLED
     items = Column(JSON, default=list, nullable=False)  # [{item_id, name, price, qty, modifiers}]
     round_total = Column(Float, default=0.0, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    approved_at = Column(DateTime, nullable=True)  # only for orders that waited for approval
     cooking_at = Column(DateTime, nullable=True)
     ready_at = Column(DateTime, nullable=True)
     served_at = Column(DateTime, nullable=True)

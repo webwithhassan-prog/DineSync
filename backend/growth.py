@@ -90,11 +90,11 @@ def journey(payload: JourneyEvent, db: Session = Depends(get_db)):
 def insights(days: int = Query(7, ge=1, le=30), db: Session = Depends(get_db)):
     now = datetime.utcnow()
     since = now - timedelta(days=days)
-    orders = db.query(models.Order.created_at, models.Order.ready_at).filter(models.Order.created_at >= since).all()
-    prepared = [(o.ready_at-o.created_at).total_seconds()/60 for o in orders if o.ready_at]
+    orders = db.query(models.Order.created_at, models.Order.approved_at, models.Order.ready_at).filter(models.Order.created_at >= since, models.Order.status != "CANCELLED").all()
+    prepared = [(o.ready_at-(o.approved_at or o.created_at)).total_seconds()/60 for o in orders if o.ready_at]
     requests = db.query(models.ServiceRequest).filter(models.ServiceRequest.created_at >= since).all()
     answered = [(r.resolved_at-r.created_at).total_seconds()/60 for r in requests if r.resolved_at]
-    live = db.query(models.Order.id, models.Order.table_number, models.Order.created_at, models.Order.status).join(models.TableSession).filter(models.TableSession.is_open == True, models.Order.status.in_(["PENDING", "COOKING"])).all()
+    live = db.query(models.Order.id, models.Order.table_number, models.Order.created_at, models.Order.status).join(models.TableSession).filter(models.TableSession.is_open == True, models.Order.status.in_(["NEEDS_APPROVAL", "PENDING", "COOKING"])).all()
     waiting = db.query(models.ServiceRequest).filter(models.ServiceRequest.resolved_at == None).order_by(models.ServiceRequest.created_at).all()
     journeys = db.query(models.GuestJourney).filter(models.GuestJourney.viewed_at >= since).all()
     abandoned = [j for j in journeys if j.cart_at and not j.ordered_at and j.cart_at < now-timedelta(minutes=30)]

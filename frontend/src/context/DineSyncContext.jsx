@@ -131,8 +131,11 @@ export function DineSyncProvider({ children }) {
       const kitchen = window.location.pathname === '/kitchen';
       const floor = window.location.pathname === '/waiter';
       if (previous?.scope === scope && staffUser()) {
-        if (kitchen && data.active_orders?.some(o => o.status === 'PENDING' && !previous.orders.has(o.id))) playKitchenChime();
-        if (floor && (data.active_orders?.some(o => o.status === 'READY' && previous.orders.get(o.id) !== 'READY') || data.tables?.some(t => t.active_alert && previous.alerts.get(t.id) !== t.active_alert))) playWaiterAlertChime();
+        if (kitchen && data.active_orders?.some(o => o.status === 'PENDING' && previous.orders.get(o.id) !== 'PENDING')) playKitchenChime();
+        // A large guest order needs someone to approve it.
+        const needsApproval = data.active_orders?.some(o => o.status === 'NEEDS_APPROVAL' && !previous.orders.has(o.id));
+        if (needsApproval && (floor || window.location.pathname === '/admin')) playWaiterAlertChime();
+        else if (floor && (data.active_orders?.some(o => o.status === 'READY' && previous.orders.get(o.id) !== 'READY') || data.tables?.some(t => t.active_alert && previous.alerts.get(t.id) !== t.active_alert))) playWaiterAlertChime();
       }
       previousSnapshotRef.current = { scope, orders: new Map((data.active_orders || []).map(o => [o.id, o.status])), alerts: new Map((data.tables || []).map(t => [t.id, t.active_alert])) };
       setState(data);

@@ -96,6 +96,7 @@ INDEX_STATEMENTS = [
     "CREATE INDEX IF NOT EXISTS idx_menu_category ON menu_items(category)",
     "CREATE INDEX IF NOT EXISTS idx_menu_station ON menu_items(station)",
     "CREATE INDEX IF NOT EXISTS idx_tables_status ON restaurant_tables(status)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_clients_code ON saas_tenant_clients(code)",
 ]
 
 
@@ -108,6 +109,7 @@ def ensure_indexes():
 
 ensure_sqlite_columns()
 apply_migrations(engine)
+tenancy.fill_codes()
 ensure_indexes()
 
 app = FastAPI(title="DineSync API", version="3.0.0")
@@ -164,15 +166,16 @@ async def guarded_request(request: Request, call_next):
         request.state.role = user["role"] if user else None
         request.state.username = user["username"] if user else "guest"
         actor_token = actor_context.set(request.state.username)
-        public = path.startswith(("/public/loyalty/", "/public/journey")) or path in {"/auth/login", "/public/state", "/health", "/public/feedback"} or path.endswith(("/verify-pin", "/alert", "/orders"))
+        public = path.startswith(("/public/loyalty/", "/public/journey")) or path in {"/auth/login", "/public/state", "/public/restaurant", "/health", "/public/feedback"} or path.endswith(("/verify-pin", "/alert", "/orders"))
         if request.method != "OPTIONS" and not public:
             if not user: raise HTTPException(401, "Please sign in")
             allowed = {"ADMIN", "DEVELOPER"}
-            if path in {"/auth/me", "/auth/logout", "/state", "/config"} or path.endswith(("/session", "/qr-token")):
+            if path in {"/auth/me", "/auth/logout", "/auth/password", "/state", "/config"} or path.endswith(("/session", "/qr-token")):
                 allowed |= {"WAITER", "KITCHEN"}
             if path.startswith("/developer") or path == "/config/tier": allowed = {"DEVELOPER"}
-            elif path.endswith(("/open", "/clear-alert")): allowed |= {"WAITER"}
+            elif path.endswith(("/open", "/clear-alert", "/block")): allowed |= {"WAITER"}
             elif path.startswith("/orders/") and path.endswith("/status"): allowed |= {"WAITER", "KITCHEN"}
+            elif path.startswith("/orders/") and path.endswith(("/approve", "/cancel")): allowed |= {"WAITER"}
             elif path.endswith(("/toggle", "/restock")): allowed |= {"KITCHEN"}
             elif path in {"/loyalty/card", "/loyalty/redeem"}: allowed |= {"WAITER"}
             elif path == "/loyalty/settings" and request.method == "GET": allowed |= {"WAITER"}
@@ -191,8 +194,18 @@ async def guarded_request(request: Request, call_next):
             factory_context.reset(context_tokens[1])
 
 @app.post("/auth/login")
-def login(payload: schemas.LoginRequest, db: Session = Depends(get_db)):
-    return security.authenticate(payload.username, payload.password, db, payload.remember)
+def login(payload: schemas.LoginRequest, request: Request):
+    """Sign in to the restaurant whose code was typed. Usernames only have to be unique inside one restaurant."""
+    typed = payload.restaurant.strip()
+    slug = tenancy.slug_for_code(typed) if typed else restaurant_context.get()
+    with tenancy.get_factory(slug)() as db:
+        try: account = security.authenticate(payload.username, payload.password, db, payload.remember,
+                                             request.client.host if request.client else "unknown")
+        except HTTPException as exc:
+            if exc.status_code == 401 and slug == "main":
+                raise HTTPException(401, "Incorrect username or password. If your restaurant has a code, enter it too.")
+            raise
+    return {**account, "restaurant": slug, "restaurant_code": tenancy.code_for_slug(slug)}
 
 @app.post("/auth/logout")
 def logout(request: Request, db: Session = Depends(get_db)):
@@ -209,6 +222,11 @@ def logout(request: Request, db: Session = Depends(get_db)):
 def health():
     return {"status": "ok"}
 
+@app.get("/public/restaurant")
+def public_restaurant(db: Session = Depends(get_db)):
+    """Name and sign-in code of the restaurant a link points at, for the sign-in page."""
+    return {"name": get_restaurant_config(db).restaurant_name, "code": tenancy.code_for_slug(restaurant_context.get())}
+
 @app.get("/public/state")
 def public_state(table_number: int, request: Request, db: Session = Depends(get_db)):
     table = get_table_or_404(table_number, db)
@@ -221,7 +239,8 @@ def public_state(table_number: int, request: Request, db: Session = Depends(get_
     session = authorized_session if authorized_session and authorized_session.is_open else None
     receipt = db.query(models.ReceiptRecord).filter_by(session_id=authorized_session.id).first() if authorized_session and not authorized_session.is_open else None
     orders = db.query(models.Order).filter(models.Order.session_id == session.id).all() if session else []
-    return {"tables": [{"id": table.id, "table_number": table_number, "status": table.status}],
+    return {"tables": [{"id": table.id, "table_number": table_number, "status": table.status,
+                        "guest_orders_blocked": bool(table.guest_orders_blocked)}],
             "menu_items": db.query(models.MenuItem).all(), "active_sessions": [session] if session else [],
             "active_orders": orders, "notifications": [], "daily_stats": {},
             "receipt": receipt.data if receipt else None,
@@ -232,6 +251,7 @@ def public_state(table_number: int, request: Request, db: Session = Depends(get_
                        "service_charge_rate": cfg.service_charge_rate, "subscription_status": cfg.subscription_status,
                        "require_table_code": bool(cfg.require_table_code), "simple_mode": bool(cfg.simple_mode),
                        "guest_can_open_table": bool(cfg.guest_can_open_table),
+                       "guest_max_per_dish": cfg.guest_max_per_dish, "guest_max_items": cfg.guest_max_items,
                        "menu_design": menu_design(db)}}
 
 # Live updates (WebSockets)
@@ -309,6 +329,12 @@ def lock_table(table_number, db):
     if not found: raise HTTPException(404, "Table not found")
     db.expire_all()
     return get_table_or_404(table_number, db)
+
+def refresh_bill(session, db):
+    """A visit's running total: every order except cancelled ones."""
+    db.flush()
+    orders = db.query(models.Order).filter(models.Order.session_id == session.id, models.Order.status != "CANCELLED").all()
+    session.subtotal = session.total_amount = round(sum(o.round_total for o in orders), 2)
 
 def get_active_session(table_id: int, db: Session) -> Optional[models.TableSession]:
     return (
@@ -397,7 +423,7 @@ def compute_daily_stats(db: Session) -> schemas.DailyStatsOut:
     # Reporting day is Pakistan time; timestamps are persisted in UTC.
     local = datetime.now(timezone(timedelta(hours=5)))
     today_start = local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc).replace(tzinfo=None)
-    orders_today = db.query(models.Order).filter(models.Order.created_at >= today_start).all()
+    orders_today = db.query(models.Order).filter(models.Order.created_at >= today_start, models.Order.status != "CANCELLED").all()
     settled = db.query(models.TableSession).filter(models.TableSession.closed_at >= today_start, models.TableSession.is_open == False).all()
     refunds = db.query(models.RefundRecord).filter(models.RefundRecord.created_at >= today_start).all()
     dish_counts = {}
@@ -466,6 +492,7 @@ def get_full_state(db: Session = Depends(get_db)):
             "section": getattr(t, "section", "Main Dining") or "Main Dining",
             "pos_x": getattr(t, "pos_x", 50) or 50,
             "pos_y": getattr(t, "pos_y", 50) or 50,
+            "guest_orders_blocked": bool(t.guest_orders_blocked),
             "active_session": None,
         }
         active_sess = next((s for s in active_sessions_db if s.table_id == t.id), None)
@@ -625,12 +652,10 @@ async def update_tax_config(req: schemas.TaxConfigUpdate, db: Session = Depends(
 
 @app.patch("/config/preferences", response_model=schemas.RestaurantConfigOut)
 async def update_preferences(req: schemas.PreferencesUpdate, db: Session = Depends(get_db)):
-    """Restaurant switches: simple staff screens, table code, guests opening tables. Admin only."""
+    """Restaurant switches and guest order limits. Admin only."""
     cfg = get_restaurant_config(db)
-    for field in ("simple_mode", "require_table_code", "guest_can_open_table"):
-        value = getattr(req, field)
-        if value is not None:
-            setattr(cfg, field, bool(value))
+    for field, value in req.model_dump(exclude_none=True).items():
+        setattr(cfg, field, value)
     db.commit()
     db.refresh(cfg)
     await manager.broadcast({"event": "STATE_UPDATED", "type": "PREFERENCES_UPDATED"})
@@ -721,6 +746,8 @@ async def onboard_developer_client(req: schemas.OnboardClientRequest, db: Sessio
         cash_tax_rate=0, card_tax_rate=0, billing_cycle_end="",
     )
     db.add(client)
+    db.flush()
+    client.code = tenancy.new_code(db, client)
     db.commit()
     db.refresh(client)
 
@@ -767,8 +794,14 @@ async def edit_developer_client(client_id: int, req: schemas.UpdateClientRequest
         client.card_tax_rate = max(0.0, float(req.card_tax_rate))
     if req.billing_cycle_end is not None:
         client.billing_cycle_end = req.billing_cycle_end.strip()
+    if req.code is not None:
+        client.code = tenancy.clean_code(req.code)
 
-    db.commit()
+    from sqlalchemy.exc import IntegrityError
+    try: db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Another restaurant already uses this code")
     db.refresh(client)
 
     tenancy.sync_client(client, req.model_fields_set | ({"monthly_fee_pkr"} if req.tier else set()) | ({"billing_cycle_end"} if req.status == "ACTIVE" else set()))
@@ -1176,6 +1209,8 @@ def verify_table_pin(table_number: int, req: schemas.VerifyPinRequest, db: Sessi
             raise HTTPException(403, "This table is not open yet. Please ask your waiter.")
         raise HTTPException(403, "Incorrect table code. Please ask your waiter.")
     opened = not active
+    if opened and table.guest_orders_blocked:
+        raise HTTPException(403, "Ordering from this table is paused. Please ask your waiter.")
     if opened:
         active = models.TableSession(table_id=table.id, table_number=table_number)
         db.add(active)
@@ -1264,6 +1299,25 @@ async def clear_table_alert(table_number: int, db: Session = Depends(get_db)):
     return {"message": f"Alert cleared for Table {table_number}.", "table_number": table_number}
 
 
+GUEST_ORDER_WINDOW = timedelta(minutes=5)
+
+def check_guest_limits(items, table, session, cfg, db):
+    """Stops spam from a guest's phone. The table is locked, so orders sent together are still counted one by one."""
+    if table.guest_orders_blocked:
+        raise HTTPException(409, "Ordering from this table is paused. Please ask your waiter.")
+    per_dish = {}
+    for item in items: per_dish[item.item_id] = per_dish.get(item.item_id, 0) + item.qty
+    if max(per_dish.values()) > cfg.guest_max_per_dish:
+        raise HTTPException(409, f"You can order up to {cfg.guest_max_per_dish} of one dish at a time. Please ask your waiter for more.")
+    if sum(per_dish.values()) > cfg.guest_max_items:
+        raise HTTPException(409, f"You can order up to {cfg.guest_max_items} items at a time. Please ask your waiter for more.")
+    # Counted per table, because a phone can reconnect as a new guest at any time.
+    recent = db.query(models.Order).filter(models.Order.session_id == session.id, models.Order.ordered_by == "GUEST",
+                                           models.Order.created_at > datetime.utcnow() - GUEST_ORDER_WINDOW).count()
+    if recent >= cfg.guest_max_orders:
+        raise HTTPException(429, "Your table has just sent several orders. Please wait a few minutes or ask your waiter.")
+
+
 @app.post("/tables/{table_number}/orders")
 def create_table_order(table_number: int, req: schemas.OrderCreate, request: Request, db: Session = Depends(get_db)):
     """Add an order round to the table's open visit (from a guest or a waiter)."""
@@ -1300,6 +1354,12 @@ def create_table_order(table_number: int, req: schemas.OrderCreate, request: Req
             db.commit()
             db.refresh(previous)
             return {"order": previous, "message": "Previously accepted order", "session_subtotal": previous.session.subtotal, "guest_token": guest_token}
+
+    if req.ordered_by == "GUEST":
+        try: check_guest_limits(req.items, table, active, cfg, db)
+        except HTTPException:
+            db.rollback()  # release the table now, so other phones at it aren't held up
+            raise
 
     # Reserve stock; any rejected line rolls back the whole order.
     # Lock the dishes in one fixed order (by id) so two orders with the same dishes can't deadlock.
@@ -1339,11 +1399,13 @@ def create_table_order(table_number: int, req: schemas.OrderCreate, request: Req
         db.add(session)
         db.flush()
 
+    # A very large guest order waits for staff before the kitchen sees it.
+    needs_approval = req.ordered_by == "GUEST" and 0 < cfg.approval_above < round_total
     new_order = models.Order(
         session_id=session.id,
         table_number=table_number,
         ordered_by=req.ordered_by,
-        status="PENDING",
+        status="NEEDS_APPROVAL" if needs_approval else "PENDING",
         items=items_dicts,
         round_total=round_total,
         created_at=datetime.utcnow(),
@@ -1358,17 +1420,14 @@ def create_table_order(table_number: int, req: schemas.OrderCreate, request: Req
             db.rollback()
             raise HTTPException(409, "This request is already being processed; refresh order status before retrying")
 
-    # Recalculate session totals
-    all_session_orders = db.query(models.Order).filter(models.Order.session_id == session.id).all()
-    session.subtotal = round(sum(o.round_total for o in all_session_orders), 2)
-    session.total_amount = session.subtotal
+    refresh_bill(session, db)
     db.commit()
     db.refresh(session)
 
     run_async(record_notification,
         db,
-        type="ORDER_CREATED",
-        title=f"New Order — Table {table_number}",
+        type="ORDER_NEEDS_APPROVAL" if needs_approval else "ORDER_CREATED",
+        title=f"{'Large order needs approval' if needs_approval else 'New Order'} — Table {table_number}",
         message=f"{req.ordered_by.title()} submitted round of {len(items_dicts)} item(s) (PKR {round_total:,.0f}).",
         table_number=table_number,
     )
@@ -1401,6 +1460,67 @@ def create_table_order(table_number: int, req: schemas.OrderCreate, request: Req
     }
 
 
+def lock_order(order_id, db):
+    """An order of an open visit, held together with its table so the kitchen and cashier can't change it meanwhile."""
+    order = db.get(models.Order, order_id)
+    if not order: raise HTTPException(404, f"Order #{order_id} not found.")
+    lock_table(order.table_number, db)
+    db.refresh(order)
+    if not order.session.is_open:
+        db.rollback(); raise HTTPException(409, "This session is settled")
+    return order
+
+
+@app.post("/orders/{order_id}/approve")
+def approve_order(order_id: int, request: Request, db: Session = Depends(get_db)):
+    """Send a large guest order on to the kitchen."""
+    order = lock_order(order_id, db)
+    if order.status == "CANCELLED":
+        db.rollback(); raise HTTPException(409, "This order was cancelled")
+    if order.status == "NEEDS_APPROVAL":
+        order.status = "PENDING"
+        order.approved_at = datetime.utcnow()
+        security.audit(db, request, "ORDER_APPROVED", f"Order {order_id}, table {order.table_number}: PKR {order.round_total:,.0f}")
+    db.commit()
+    db.refresh(order)
+    run_async(manager.broadcast, {"event": "STATE_UPDATED", "type": "ORDER_APPROVED", "order_id": order_id})
+    return {"message": f"Order #{order_id} sent to the kitchen.", "order": order}
+
+
+@app.post("/orders/{order_id}/cancel")
+def cancel_order(order_id: int, request: Request, db: Session = Depends(get_db)):
+    """Cancel an order the kitchen has not started: the stock returns and the bill is corrected."""
+    order = lock_order(order_id, db)
+    if order.status not in {"NEEDS_APPROVAL", "PENDING", "CANCELLED"}:
+        db.rollback(); raise HTTPException(409, "The kitchen has already started this order, so it cannot be cancelled")
+    if order.status != "CANCELLED":
+        returned = {}
+        for item in order.items: returned[item["item_id"]] = returned.get(item["item_id"], 0) + item["qty"]
+        # Same dish order as a new order uses, so the two can't deadlock.
+        for dish in db.query(models.MenuItem).filter(models.MenuItem.id.in_(returned)).order_by(models.MenuItem.id).with_for_update().populate_existing():
+            # Back on the menu only if running out took it off; a dish staff switched off stays off.
+            if not dish.stock_count: dish.is_available = True
+            dish.stock_count = (dish.stock_count or 0) + returned[dish.id]
+        order.status = "CANCELLED"
+        refresh_bill(order.session, db)
+        security.audit(db, request, "ORDER_CANCELLED", f"Order {order_id}, table {order.table_number}: PKR {order.round_total:,.0f}")
+    db.commit()
+    db.refresh(order)
+    run_async(manager.broadcast, {"event": "STATE_UPDATED", "type": "ORDER_CANCELLED", "order_id": order_id})
+    return {"message": f"Order #{order_id} cancelled.", "order": order}
+
+
+@app.post("/tables/{table_number}/block")
+def block_table(table_number: int, req: schemas.TableBlockUpdate, request: Request, db: Session = Depends(get_db)):
+    """Stop or allow guest orders from one table. It stays stopped, even after the bill, until staff allow it."""
+    table = lock_table(table_number, db)
+    table.guest_orders_blocked = req.blocked
+    security.audit(db, request, "GUEST_ORDERS_STOPPED" if req.blocked else "GUEST_ORDERS_ALLOWED", f"Table {table_number}")
+    db.commit()
+    run_async(manager.broadcast, {"event": "STATE_UPDATED", "type": "TABLE_BLOCKED", "table_number": table_number})
+    return {"table_number": table_number, "guest_orders_blocked": req.blocked}
+
+
 @app.patch("/orders/{order_id}/status")
 def update_order_status(order_id: int, req: schemas.OrderStatusUpdate, db: Session = Depends(get_db)):
     """Move an order along: PENDING, COOKING, READY, SERVED."""
@@ -1419,6 +1539,9 @@ def update_order_status(order_id: int, req: schemas.OrderStatusUpdate, db: Sessi
     # Early exits release the table lock at once instead of holding it until cleanup.
     if not order.session.is_open:
         db.rollback(); raise HTTPException(409, "This session is settled")
+    if order.status not in steps:
+        waiting = order.status == "NEEDS_APPROVAL"
+        db.rollback(); raise HTTPException(409, "This order is waiting for approval" if waiting else "This order was cancelled")
     if steps[req.status] < steps[order.status]:
         db.rollback(); raise HTTPException(409, "Order status cannot move backwards")
     if req.status == order.status:
@@ -1637,7 +1760,9 @@ def checkout_table(table_number: int, req: schemas.CheckoutRequest, db: Session 
     tax_multiplier = tax_rate_percent / 100.0
 
     # Fetch all orders for this session
-    orders = db.query(models.Order).filter(models.Order.session_id == session.id).all()
+    orders = db.query(models.Order).filter(models.Order.session_id == session.id, models.Order.status != "CANCELLED").all()
+    if any(o.status == "NEEDS_APPROVAL" for o in orders):
+        raise HTTPException(409, "Approve or cancel the waiting order before checkout")
     if any(o.status in {"PENDING", "COOKING"} for o in orders):
         raise HTTPException(409, "Finish pending kitchen tickets before checkout")
     calculated = totals([i for o in orders for i in o.items], tax_rate_percent, cfg.service_charge_rate)

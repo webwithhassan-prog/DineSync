@@ -134,3 +134,6 @@
 @media(max-width:480px) { .guest-row-photo { width:84px; height:84px; } .guest-row-title h3 { font-size:15px; } }
 
 .guest-page[data-desc="off"] .guest-dish-description { display:none; }
+
+/* The most a phone may order at once. */
+.guest-limit { margin:12px 0; padding:10px 12px; border-radius:10px; background:#fdf6e8; color:#6b4413; font-size:14px; line-height:1.5; }

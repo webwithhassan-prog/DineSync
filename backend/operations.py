@@ -1,11 +1,13 @@
 from contextlib import closing
 """Staff administration, audit records, restaurant settings and verified backups."""
+import hashlib
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from database import get_db, restaurant_context, factory_context, SessionLocal
 import models
+import schemas
 import security
 import backup
 
@@ -24,6 +26,26 @@ class AccountUpdate(BaseModel):
 @router.get("/auth/me")
 def me(request: Request):
     return {"username": request.state.username, "role": request.state.role, "restaurant": restaurant_context.get()}
+
+@router.post("/auth/password")
+def change_own_password(payload: schemas.PasswordChange, request: Request, db: Session = Depends(get_db)):
+    """Any staff member changes their own password. This device stays signed in; their others are signed out."""
+    token = request.headers.get("authorization", "").removeprefix("Bearer ")
+    # The platform owner's account lives in the main restaurant, whichever one is open.
+    factory = SessionLocal if request.state.role == "DEVELOPER" else (factory_context.get() or SessionLocal)
+    with factory() as auth_db:
+        tries = security.limit_password_tries(auth_db, "change", request.state.username)
+        account = auth_db.get(security.StaffAccount, request.state.username)
+        if not account or not security.verify_password(payload.current_password, account.password_hash):
+            raise HTTPException(403, "Your current password is not correct")
+        security.clear_limit(auth_db, tries)
+        account.password_hash = security.hash_password(payload.new_password)
+        auth_db.query(security.AccessSession).filter(
+            security.AccessSession.username == account.username,
+            security.AccessSession.token_hash != hashlib.sha256(token.encode()).hexdigest()).delete()
+        security.audit(auth_db, request, "PASSWORD_CHANGED", account.username)
+        auth_db.commit()
+    return {"success": True}
 
 @router.get("/staff")
 def staff(db: Session = Depends(get_db)):

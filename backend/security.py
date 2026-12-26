@@ -64,11 +64,25 @@ def issue_session(db, role, username=None, hours=8):
 
 REMEMBER_HOURS = 24 * 30
 
-def authenticate(username, password, db, remember=False):
-    account = db.get(StaffAccount, username.strip().lower())
+SIGN_IN_TRIES, SIGN_IN_WAIT = 5, 300
+
+def limit_password_tries(db, connection, username):
+    """Five tries on one account from one connection, then a five-minute wait. Returns the counter's key."""
+    key = f"password:{connection}:{username}"
+    rate_limit(db, key, SIGN_IN_TRIES, SIGN_IN_WAIT, "Too many wrong passwords. Please wait 5 minutes and try again.")
+    return key
+
+def clear_limit(db, key):
+    db.query(RateWindow).filter_by(key=hashlib.sha256(key.encode()).hexdigest()).delete()
+
+def authenticate(username, password, db, remember=False, connection="unknown"):
+    username = username.strip().lower()
+    tries = limit_password_tries(db, connection, username)
+    account = db.get(StaffAccount, username)
     valid = verify_password(password, account.password_hash if account else DUMMY_HASH)
     if not account or not valid or not account.active:
         raise HTTPException(401, "Incorrect username or password")
+    clear_limit(db, tries)
     # The platform owner's account always uses the short session.
     remember = remember and account.role != "DEVELOPER"
     token = issue_session(db, account.role, account.username, REMEMBER_HOURS if remember else 8)
@@ -98,7 +112,7 @@ def guest_access(session_id, db):
 def audit(db, request, action, detail=""):
     db.add(AuditEvent(actor=getattr(request.state, "username", "system"), action=action, detail=detail[:300]))
 
-def rate_limit(db, key, limit, seconds=60):
+def rate_limit(db, key, limit, seconds=60, message="Too many attempts. Please wait a minute."):
     """Atomic persistent counter, shared by workers using this restaurant database."""
     from sqlalchemy.exc import IntegrityError
     now = datetime.utcnow()
@@ -113,7 +127,7 @@ def rate_limit(db, key, limit, seconds=60):
     changed = db.query(RateWindow).filter(RateWindow.key == digest, RateWindow.count < limit).update(
         {RateWindow.count: RateWindow.count + 1}, synchronize_session=False)
     db.commit()
-    if not changed: raise HTTPException(429, "Too many attempts. Please wait a minute.", headers={"Retry-After": str(seconds)})
+    if not changed: raise HTTPException(429, message, headers={"Retry-After": str(seconds)})
 
 # Audit records commit together with the change they describe.
 from sqlalchemy import event

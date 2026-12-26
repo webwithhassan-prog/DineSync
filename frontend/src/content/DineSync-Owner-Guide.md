@@ -20,7 +20,7 @@ These are the standard monthly prices per restaurant in Pakistani rupees. The pl
 ## Get access
 
 1. Ask the person who manages your DineSync installation for your restaurant’s workspace link and an individual Admin account. For a new restaurant, the platform administrator creates the workspace under Restaurants → Add restaurant.
-2. Open your workspace link and sign in. Check the restaurant name, especially if you manage several branches.
+2. Open your workspace link and sign in with your restaurant code, username and password. The code (for example `kababhouse`) is shown under Manage → Staff, and each device remembers it. Staff of the main restaurant leave it empty. Check the restaurant name, especially if you manage several branches.
 3. Open **Manage → Setup**. The guided steps are Restaurant, Menu, Tables, Team and Start service. You can return to them later.
 
 ## Build your menu and team
@@ -28,7 +28,7 @@ These are the standard monthly prices per restaurant in Pakistani rupees. The pl
 1. **Restaurant.** Enter the restaurant name and owner details. In Cashier, set the cash tax, card tax and service charge that your restaurant uses. Check them against a known example bill.
 2. **Menu.** Add each dish’s name, category, price and available portions. Include a photo, description, serving size, options, dietary information and allergens where relevant. Enter Urdu names and descriptions so guests can read your own wording.
 3. **Tables.** Add unique table numbers and the number of seats. Match the numbers on your screens to the signs on the actual tables.
-4. **Team.** Give each person their own sign-in. Admin manages setup, checkout and records. Waiter handles the floor and guest requests. Kitchen manages preparation tickets. The platform administrator uses a separate Developer account.
+4. **Team.** Give each person their own sign-in. Admin manages setup, checkout and records. Waiter handles the floor and guest requests. Kitchen manages preparation tickets. The platform administrator uses a separate Developer account. Anyone can change their own password with the key button beside their name, or the account button on a phone.
 
 ## Table QR codes and guest ordering
 
@@ -36,6 +36,13 @@ These are the standard monthly prices per restaurant in Pakistani rupees. The pl
 2. Put the correct QR at each table. Scan it with a guest phone and check the restaurant name and table number. A guest at a different table should use that table’s own code.
 3. On Pro and Enterprise, open the table in **Floor** when guests sit down. A guest who scans that table’s QR can then connect with one tap. If you would rather guests also enter a code, switch on **Guests need a table code** under **Manage → Settings** and have the waiter give them the table’s current code. To let guests start without waiting for a waiter, switch on **Guests can open a table by scanning** in the same place; leave it off if a photographed QR code could be misused. On Lite, guests with the table’s valid QR can connect directly.
 4. Guests choose dishes and options, add a short note for the kitchen if they want one (for example “no onions”), review the cart, connect to the table and send the order. They can check its progress and request water, a waiter or the bill. A visitor without the table link should ask a team member for its QR.
+
+## Stop spam and mistaken orders
+
+1. **Limits.** A guest’s phone can order up to 10 of one dish and 30 items at a time, and a table can send 3 orders in 5 minutes. Change these under **Manage → Settings → Phone order limits**. Waiters have no limit.
+2. **Large orders.** A phone order above PKR 10,000 shows as “Needs approval” in Floor and Cashier. Check with the table, then tap **Approve** or **Cancel order**. The kitchen sees it only after you approve it. You can change the amount in the same settings; 0 turns this off.
+3. **Cancel an order.** Until the kitchen starts cooking, staff can cancel an order from the table’s order list in Floor, or under the bill in Cashier. The portions go back in stock, the bill is corrected and Manage → Activity shows who cancelled it.
+4. **Stop a table.** Tap **Stop phone orders** on a table to block orders from its guests’ phones. It stays blocked, even for the next guests, until staff tap **Allow**. Waiters can still take orders there.
 
 ## Run a practice service
 
@@ -71,4 +78,4 @@ These are the standard monthly prices per restaurant in Pakistani rupees. The pl
 - **The table code is rejected.** Ask Floor to confirm the table is open and give the current code. A reopened table has a new visit.
 - **The order confirmation is missing.** Reconnect, reopen the same cart and retry the original order. Check the table’s order status before starting another order.
 - **A dish is unavailable or its options changed.** Refresh the menu, adjust the affected dish and review the cart before sending it.
-- **A staff member cannot sign in.** Check the restaurant workspace link and username. An administrator can reset a staff password in Manage → Staff. The installation administrator handles recovery of the first developer account.
+- **A staff member cannot sign in.** Check the restaurant code, username and password. After 5 wrong passwords, wait 5 minutes and try again. An administrator can reset a staff password in Manage → Staff. The installation administrator handles recovery of the first developer account.

@@ -13,20 +13,45 @@ import {
   Lock,
   Search,
   Coffee,
+  ListChecks,
 } from 'lucide-react';
 import { useDineSync } from '../context/DineSyncContext';
 import { openTable, clearAlert, createOrder } from '../services/api';
 import { triggerHapticLight, triggerHapticFeedback } from '../utils/haptics';
 import { alertLabel } from '../utils/alerts';
 import NoteChips from '../components/NoteChips';
+import Dialog from '../components/Dialog';
+import { PhoneOrdersToggle, TableOrderList } from '../components/TableOrders';
+import { liveOrders, waitingOrders } from '../utils/orders';
 
 // Tables without a saved spot go in rows of four.
 const FLOOR_COLUMNS = 4;
 const defaultPosition = (index) => ({ x: 20 + (index % FLOOR_COLUMNS) * 200, y: 30 + Math.floor(index / FLOOR_COLUMNS) * 260 });
 const FLOOR_KEY = 'dinesync_floor_positions_v2';
 
+// A large guest order is waiting for a yes or no.
+function WaitingOrders({ count, onOpen }) {
+  return (
+    <div className="mb-2 p-1.5 pl-2 rounded-lg bg-amber-100 border border-amber-300 text-amber-950 text-xs font-semibold flex items-center justify-between gap-2">
+      <span>{count === 1 ? 'Large order' : `${count} large orders`}</span>
+      <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(); }} className="px-2.5 min-h-9 rounded-lg bg-white border border-amber-300 font-bold">Check</button>
+    </div>
+  );
+}
+
+function OrdersButton({ table, onOpen }) {
+  return (
+    <button type="button" className="ds-table-icon" title="See orders" aria-label={`See orders for Table ${table.table_number}`} onClick={(e) => { e.stopPropagation(); onOpen(table.table_number); }}>
+      <ListChecks size={16} />
+    </button>
+  );
+}
+
 export default function WaiterView() {
   const { state, refreshState, showToast, currentTier, changeTier, delayedItems } = useDineSync();
+  const [ordersTableNumber, setOrdersTableNumber] = useState(null); // table whose orders are open for approving or cancelling
+  const closeOrders = useCallback(() => setOrdersTableNumber(null), []);
+  const ordersTable = state.tables.find((t) => t.table_number === ordersTableNumber);
 
   // View mode: 'FLOOR' (Enterprise) or 'GRID' (Pro and Enterprise)
   const [viewMode, setViewMode] = useState('GRID');
@@ -403,7 +428,8 @@ export default function WaiterView() {
                 const isDelayed = Boolean(delayedItems && delayedItems.some((d) => d.table_number === table.table_number));
                 const isFree = table.status === 'FREE';
                 const session = table.active_session;
-                const orders = session?.orders || [];
+                const orders = liveOrders(session);
+              const waiting = waitingOrders(session);
                 const hasReadyOrder = orders.some((o) => o.status === 'READY');
 
                 return (
@@ -412,7 +438,7 @@ export default function WaiterView() {
                     layout
                     onMouseDown={(e) => handleMouseDown(e, table.table_number)}
                     style={{ left: `${pos.x}px`, top: `${pos.y}px` }}
-                    className={`absolute w-44 rounded-2xl p-3.5 border transition-all shadow-xs cursor-grab active:cursor-grabbing ${
+                    className={`ds-floor-card absolute w-44 rounded-2xl p-3.5 border transition-all shadow-xs cursor-grab active:cursor-grabbing ${
                       isDelayed
                         ? 'bg-rose-50 border-rose-500 ring-2 ring-rose-500 animate-pulse'
                         : hasAlert
@@ -501,6 +527,9 @@ export default function WaiterView() {
                       </div>
                     )}
 
+                    {waiting.length > 0 && <WaitingOrders count={waiting.length} onOpen={() => setOrdersTableNumber(table.table_number)} />}
+                    {table.guest_orders_blocked && <PhoneOrdersToggle table={table} />}
+
                     {/* Ready Order Chime */}
                     {hasReadyOrder && !hasAlert && (
                       <div className="mb-2 p-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold text-center flex items-center justify-center gap-1">
@@ -529,10 +558,11 @@ export default function WaiterView() {
                           }}
                           className="w-full py-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-900 rounded-lg text-xs font-semibold border border-zinc-200 transition-colors active:scale-95 flex items-center justify-center gap-1"
                         >
-                          <Plus className="w-3 h-3" />
-                          <span>Take order</span>
+                          <span className="whitespace-nowrap">Take order</span>
                         </button>
                       )}
+                      {session?.orders?.length > 0 && <OrdersButton table={table} onOpen={setOrdersTableNumber} />}
+                      {!table.guest_orders_blocked && <PhoneOrdersToggle table={table} compact />}
                     </div>
                   </motion.div>
                 );
@@ -549,7 +579,8 @@ export default function WaiterView() {
               const isDelayed = Boolean(delayedItems && delayedItems.some((d) => d.table_number === table.table_number));
               const isFree = table.status === 'FREE';
               const session = table.active_session;
-              const orders = session?.orders || [];
+              const orders = liveOrders(session);
+              const waiting = waitingOrders(session);
 
               return (
                 <div
@@ -620,7 +651,10 @@ export default function WaiterView() {
                     </div>
                   )}
 
-                  <div className="pt-2 border-t border-zinc-100">
+                  {waiting.length > 0 && <WaitingOrders count={waiting.length} onOpen={() => setOrdersTableNumber(table.table_number)} />}
+                  {table.guest_orders_blocked && <div className="mb-3"><PhoneOrdersToggle table={table} /></div>}
+
+                  <div className="pt-2 border-t border-zinc-100 flex items-center gap-2">
                     {isFree ? (
                       <button
                         onClick={() => handleOpenTable(table.table_number)}
@@ -637,11 +671,20 @@ export default function WaiterView() {
                         <span>Take order</span>
                       </button>
                     )}
+                    {session?.orders?.length > 0 && <OrdersButton table={table} onOpen={setOrdersTableNumber} />}
+                    {!table.guest_orders_blocked && <PhoneOrdersToggle table={table} compact />}
                   </div>
                 </div>
               );
             })}
           </div>
+        )}
+
+        {ordersTable && (
+          <Dialog title={`Table ${ordersTable.table_number}: orders`} onClose={closeOrders}>
+            <div className="mb-4"><PhoneOrdersToggle table={ordersTable} /></div>
+            <TableOrderList session={ordersTable.active_session} />
+          </Dialog>
         )}
 
         {/* Slide-Over Waiter Order Drawer */}

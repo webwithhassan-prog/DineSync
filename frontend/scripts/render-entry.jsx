@@ -7,8 +7,8 @@ import StaffNav from '../src/components/StaffNav';
 import StaffAccess from '../src/components/StaffAccess';
 import MenuDetailsFields from '../src/components/MenuDetailsFields';
 import OwnerPages from '../src/views/OwnerPages';
-import {ur} from '../src/i18n/guestText';
-export {ur};
+import {ur,translateGuestError} from '../src/i18n/guestText';
+export {ur,translateGuestError};
 export {default as api,createOrder} from '../src/services/api';
 export function guest(){return renderToStaticMarkup(<MemoryRouter initialEntries={['/table/1']}><Routes><Route path="/table/:tableNumber" element={<CustomerView/>}/></Routes></MemoryRouter>);}
 export function setup(){return renderToStaticMarkup(<SetupPanel/>);}

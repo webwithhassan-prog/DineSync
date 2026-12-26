@@ -59,7 +59,11 @@ export const ur = {
  'Availability changed. Reduce or remove this dish.':'دستیابی بدل گئی ہے۔ مقدار کم کریں یا پکوان ہٹائیں۔',
  'Tax: cash {cash}%, card {card}%. Service charge: {service}%. Final bill is shown at checkout.':'ٹیکس: نقد {cash}٪، کارڈ {card}٪۔ سروس چارج: {service}٪۔ آخری بل ادائیگی پر دکھایا جائے گا۔',
  'Sending your order...':'آپ کا آرڈر بھیجا جا رہا ہے۔۔۔','Send order to kitchen':'آرڈر کچن کو بھیجیں','No orders yet. Browse the menu to get started.':'ابھی کوئی آرڈر نہیں۔ آغاز کے لیے مینو دیکھیں۔',
- 'Round #{id}':'آرڈر #{id}','Received by kitchen':'کچن کو موصول ہو گیا','Being prepared':'تیار ہو رہا ہے','Ready to serve':'پیش کرنے کے لیے تیار','Served. Enjoy!':'پیش کر دیا گیا۔ لطف اٹھائیں!',
+ 'Round #{id}':'آرڈر #{id}','Received by kitchen':'کچن کو موصول ہو گیا','Waiting for your waiter to confirm':'ویٹر کی تصدیق کا انتظار ہے','Cancelled by the restaurant':'ریسٹورنٹ نے منسوخ کر دیا','This is a large order, so your waiter will confirm it first.':'یہ بڑا آرڈر ہے، اس لیے پہلے ویٹر اس کی تصدیق کرے گا۔',
+ 'This is the most you can order from your phone at once. Ask your waiter for more.':'فون سے ایک بار میں اتنا ہی منگوا سکتے ہیں۔ مزید کے لیے ویٹر سے کہیں۔','Ordering from this table is paused. Please ask your waiter.':'اس میز سے آرڈر عارضی طور پر بند ہیں۔ ویٹر سے بات کریں۔',
+ 'You can order up to {n} of one dish at a time. Please ask your waiter for more.':'ایک پکوان ایک بار میں زیادہ سے زیادہ {n} منگوا سکتے ہیں۔ مزید کے لیے ویٹر سے کہیں۔','You can order up to {n} items at a time. Please ask your waiter for more.':'ایک آرڈر میں زیادہ سے زیادہ {n} چیزیں منگوا سکتے ہیں۔ مزید کے لیے ویٹر سے کہیں۔',
+ 'Your table has just sent several orders. Please wait a few minutes or ask your waiter.':'آپ کی میز سے ابھی کئی آرڈر آئے ہیں۔ چند منٹ انتظار کریں یا ویٹر سے کہیں۔',
+ 'Being prepared':'تیار ہو رہا ہے','Ready to serve':'پیش کرنے کے لیے تیار','Served. Enjoy!':'پیش کر دیا گیا۔ لطف اٹھائیں!',
  'Subtotal':'ذیلی مجموعہ','Service charge ({rate}%)':'سروس چارج ({rate}٪)','Estimated cash total:':'نقد ادائیگی کا تخمینہ:','Estimated card total:':'کارڈ ادائیگی کا تخمینہ:',
  'Split estimate between':'تخمینہ تقسیم کریں','Number of diners':'افراد کی تعداد','people':'افراد میں','{amount} each using the cash estimate. Ask your cashier to arrange payment.':'نقد تخمینے کے مطابق فی فرد {amount}۔ ادائیگی کے لیے کیشیئر سے بات کریں۔',
  'Water, please':'پانی لائیں','Request bill':'بل منگوائیں','Tax:':'ٹیکس:','Service:':'سروس:','Paid {amount} / {method}':'ادا شدہ {amount} / {method}','CASH':'نقد','CARD':'کارڈ',
@@ -90,5 +94,8 @@ export function translateGuest(text,lang='en',params={}) {
  return Object.entries(params).reduce((value,[key,item])=>value.replaceAll(`{${key}}`,String(item)),template);
 }
 export function translateGuestError(message,lang='en') {
+ // Limits carry a number: "up to 10 of one dish" is stored as "up to {n} of one dish".
+ const number=message.match(/\d+/)?.[0],general=message.replace(/\d+/,'{n}');
+ if(lang==='ur'&&number&&ur[general]) return ur[general].replace('{n}',number);
  return lang==='ur'?(/[\u0600-\u06ff]/.test(message)?message:(ur[message]||ur['Request failed. Please retry or ask your waiter for help.'])):message;
 }

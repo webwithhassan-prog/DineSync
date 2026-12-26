@@ -37,6 +37,47 @@ def get_factory(slug):
         _factories[slug] = factory
         return factory
 
+CODE = re.compile(r"[a-z0-9][a-z0-9-]{2,29}")
+# "main" and "restaurant-3" already name restaurants, so nobody can take them as a code.
+RESERVED_CODE = re.compile(r"main|restaurant-[0-9]+")
+
+def clean_code(value):
+    """A restaurant code as typed by the platform owner, checked."""
+    code = value.strip().lower()
+    if not CODE.fullmatch(code) or RESERVED_CODE.fullmatch(code):
+        raise HTTPException(422, "Use 3 to 30 small letters, numbers or hyphens for the restaurant code")
+    return code
+
+def new_code(db, client):
+    """A free code made from the restaurant's name: "Kabab House" -> "kababhouse", then "kababhouse2"."""
+    base = re.sub(r"[^a-z0-9]", "", client.name.lower())[:24]
+    if len(base) < 3 or RESERVED_CODE.fullmatch(base): base = f"restaurant{client.id}"
+    taken = {code for (code,) in db.query(models.SaaSTenantClient.code).filter(models.SaaSTenantClient.code != None)}
+    code, number = base, 2
+    while code in taken: code, number = f"{base}{number}", number + 1
+    return code
+
+def fill_codes():
+    """Give a code to every restaurant added before codes existed."""
+    with SessionLocal() as db:
+        for client in db.query(models.SaaSTenantClient).filter(models.SaaSTenantClient.code == None).order_by(models.SaaSTenantClient.id):
+            client.code = new_code(db, client)
+            db.commit()
+
+def slug_for_code(value):
+    """The restaurant a sign-in code belongs to."""
+    code = value.strip().lower()
+    if RESERVED_CODE.fullmatch(code): return code
+    with SessionLocal() as db:
+        client = db.query(models.SaaSTenantClient).filter_by(code=code).first()
+    if not client: raise HTTPException(404, "Restaurant code not found. Check it with your manager.")
+    return f"restaurant-{client.id}"
+
+def code_for_slug(slug):
+    if slug == "main": return ""
+    with SessionLocal() as db:
+        return db.get(models.SaaSTenantClient, int(slug.split("-")[1])).code or slug
+
 def schema_name(slug):
     """restaurant-3 -> restaurant_3"""
     return slug.replace("-", "_")

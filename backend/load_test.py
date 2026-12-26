@@ -153,6 +153,8 @@ async def main():
     a = ap.parse_args()
     async with httpx.AsyncClient(base_url=a.api, timeout=30) as c:
         staff = {role: await staff_login(c, a.prefix + role.lower(), a.password, a.slug) for role in ("ADMIN", "KITCHEN", "WAITER")}
+        # This test sends more orders per table than the spam limits allow, so lift them for its restaurant.
+        (await c.patch("/config/preferences", headers=staff["ADMIN"], json={"guest_max_orders": 60, "approval_above": 0})).raise_for_status()
         state = (await c.get("/state", headers=staff["ADMIN"])).json()
         menu = [m for m in state["menu_items"] if m["is_available"] and m["stock_count"] > 50]
         if not menu: sys.exit("No dishes with stock to order.")

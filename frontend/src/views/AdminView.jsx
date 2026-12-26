@@ -32,6 +32,8 @@ import {
   BookOpen,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { PhoneOrdersToggle, TableOrderList } from '../components/TableOrders';
+import { liveOrders, waitingOrders } from '../utils/orders';
 import { useDineSync } from '../context/DineSyncContext';
 import {
   checkoutTable,
@@ -238,7 +240,7 @@ export default function AdminView() {
   const selectedTable = state.tables.find((t) => t.table_number === selectedTableNum);
   const session = selectedTable?.active_session;
   // Oldest first, so "Round 1" matches the kitchen's first ticket.
-  const sessionOrders = [...(session?.orders || [])].sort((a, b) => a.id - b.id);
+  const sessionOrders = liveOrders(session).sort((a, b) => a.id - b.id);
 
   // Calculate taxes & totals for checkout preview
   const subtotal = session?.subtotal || 0;
@@ -257,6 +259,10 @@ export default function AdminView() {
   const handleCheckout = async () => {
     if (!session) {
       showToast('No active session on this table to checkout', 'alert');
+      return;
+    }
+    if (waitingOrders(session).length) {
+      showToast('Approve or cancel the waiting order before settling this table.', 'alert');
       return;
     }
     if (sessionOrders.some(order => ['PENDING', 'COOKING'].includes(order.status))) {
@@ -664,7 +670,8 @@ export default function AdminView() {
                   const isSelected = selectedTableNum === table.table_number;
                   const isFree = table.status === 'FREE';
                   const activeSess = table.active_session;
-                  const ordersCount = activeSess?.orders?.length || 0;
+                  const ordersCount = liveOrders(activeSess).length;
+                  const needsApproval = waitingOrders(activeSess).length > 0;
                   const billRequested = table.status === 'BILL_REQUESTED';
 
                   return (
@@ -690,7 +697,9 @@ export default function AdminView() {
                           />
                           <span className="font-bold text-xs text-zinc-900">Table {table.table_number}</span>
                         </div>
-                        {billRequested ? (
+                        {needsApproval ? (
+                          <span className="text-xs font-semibold text-amber-950 bg-amber-100 px-1.5 py-0.5 rounded border border-amber-300">Needs approval</span>
+                        ) : billRequested ? (
                           <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
                             <Receipt className="w-3 h-3" aria-hidden="true" />
                             Bill requested
@@ -734,6 +743,7 @@ export default function AdminView() {
 
             {/* Right 5 Columns: 80mm Animated Monospace Thermal Receipt */}
             <div id="cashier-bill" className="lg:col-span-5 space-y-4 scroll-mt-24">
+              <div className="max-w-[340px] mx-auto"><TableOrderList session={session} status="NEEDS_APPROVAL" /></div>
               <AnimatePresence mode="wait">
                 <motion.div
                   key={selectedTableNum}
@@ -911,6 +921,12 @@ export default function AdminView() {
                   </div>
                 </motion.div>
               </AnimatePresence>
+              {selectedTable && (
+                <div className="max-w-[340px] mx-auto space-y-3">
+                  <TableOrderList session={session} status="PENDING" />
+                  <PhoneOrdersToggle table={selectedTable} />
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1296,7 +1312,7 @@ export default function AdminView() {
                   const isFree = table.status === 'FREE';
                   const hasAlert = Boolean(table.active_alert);
                   const session = table.active_session;
-                  const orders = session?.orders || [];
+                  const orders = liveOrders(session);
 
                   return (
                     <div

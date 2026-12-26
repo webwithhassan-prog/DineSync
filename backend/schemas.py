@@ -154,6 +154,7 @@ class RestaurantTableOut(BaseModel):
     section: Optional[str] = "Main Dining"
     pos_x: Optional[int] = 50
     pos_y: Optional[int] = 50
+    guest_orders_blocked: bool = False
     active_session: Optional[TableSessionOut] = None
 
     class Config:
@@ -228,6 +229,10 @@ class RestaurantConfigOut(BaseModel):
     require_table_code: bool = False
     simple_mode: bool = True
     guest_can_open_table: bool = False
+    guest_max_per_dish: int = 10
+    guest_max_items: int = 30
+    guest_max_orders: int = 3
+    approval_above: int = 10000
 
     class Config:
         from_attributes = True
@@ -238,6 +243,14 @@ class PreferencesUpdate(BaseModel):
     simple_mode: Optional[bool] = None
     require_table_code: Optional[bool] = None
     guest_can_open_table: Optional[bool] = None
+    guest_max_per_dish: Optional[int] = Field(default=None, ge=1, le=1000, strict=True)
+    guest_max_items: Optional[int] = Field(default=None, ge=1, le=1000, strict=True)
+    guest_max_orders: Optional[int] = Field(default=None, ge=1, le=60, strict=True)
+    approval_above: Optional[int] = Field(default=None, ge=0, le=10_000_000, strict=True)
+
+
+class TableBlockUpdate(BaseModel):
+    blocked: bool
 
 
 class TaxConfigUpdate(BaseModel):
@@ -266,6 +279,7 @@ class SaaSTenantClientOut(BaseModel):
     cash_tax_rate: float = 5.0
     card_tax_rate: float = 16.0
     billing_cycle_end: str = "2026-12-08"
+    code: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -325,14 +339,21 @@ class UpdateClientRequest(BaseModel):
     cash_tax_rate: Optional[float] = Field(default=None, ge=0, le=100, allow_inf_nan=False)
     card_tax_rate: Optional[float] = Field(default=None, ge=0, le=100, allow_inf_nan=False)
     billing_cycle_end: Optional[str] = Field(default=None, max_length=20)
+    code: Optional[str] = Field(default=None, max_length=30)
 
     _upper_choices = field_validator("tier", "status", mode="before")(_upper)
 
 
 class LoginRequest(BaseModel):
+    # Restaurant code. Empty: the restaurant named in the request header (the main one by default).
+    restaurant: str = Field(default="", max_length=60)
     username: str = Field(min_length=1, max_length=80)
     password: str = Field(min_length=1, max_length=256)
     remember: bool = False  # keep this device signed in
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=12, max_length=256)
 
 class RefundRequest(BaseModel):
     request_id: str = Field(min_length=16, max_length=100)

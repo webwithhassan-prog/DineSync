@@ -5,6 +5,10 @@ export const getRestaurant = () => {
   if (selected) sessionStorage.setItem('active_restaurant', selected);
   return selected || sessionStorage.getItem('active_restaurant') || (window.location.pathname.startsWith('/table/') ? null : readRemembered()?.restaurant) || 'main';
 };
+// The sign-in code last used here, so staff type it only once per device.
+const CODE = 'dinesync_restaurant_code';
+export const savedCode = () => { try { return localStorage.getItem(CODE) || ''; } catch { return ''; } };
+const saveCode = code => { try { if (code) localStorage.setItem(CODE, code); else localStorage.removeItem(CODE); } catch { /* Device storage may be disabled. */ } };
 // Staff sign-in. Kept for this tab, or for this device when "Keep me signed in" is ticked.
 // A remembered sign-in belongs to one restaurant and is ignored for any other.
 const REMEMBERED = 'dinesync_staff';
@@ -13,9 +17,10 @@ const remembered = () => { const saved = readRemembered(); return saved?.token &
 export const staffToken = () => sessionStorage.getItem('dinesync_token') || remembered()?.token || '';
 export const saveStaff = (data) => {
   const { token, ...user } = data;
+  sessionStorage.setItem('active_restaurant', data.restaurant); saveCode(data.restaurant_code);
   sessionStorage.setItem('dinesync_token', token); sessionStorage.setItem('dinesync_user', JSON.stringify(user));
   try {
-    if (data.remembered) localStorage.setItem(REMEMBERED, JSON.stringify({ token, user, restaurant: getRestaurant() }));
+    if (data.remembered) localStorage.setItem(REMEMBERED, JSON.stringify({ token, user, restaurant: data.restaurant }));
     else localStorage.removeItem(REMEMBERED);
   } catch { /* Device storage may be disabled; the sign-in still works in this tab. */ }
 };
@@ -152,6 +157,11 @@ export const updateOrderStatus = async (orderId, newStatus) => {
   const res = await api.patch(`/orders/${orderId}/status`, { status: newStatus });
   return res.data;
 };
+
+export const approveOrder = async (orderId) => (await api.post(`/orders/${orderId}/approve`)).data;
+export const cancelOrder = async (orderId) => (await api.post(`/orders/${orderId}/cancel`)).data;
+export const blockTable = async (tableNumber, blocked) => (await api.post(`/tables/${tableNumber}/block`, { blocked })).data;
+export const changePassword = async (current, next) => (await api.post('/auth/password', { current_password: current, new_password: next })).data;
 
 export const toggleMenuItem = async (itemId) => {
   const res = await api.patch(`/menu/${itemId}/toggle`);

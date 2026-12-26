@@ -305,6 +305,125 @@ async def run_tests():
         await call("PATCH", "/config/tax", role="ADMIN", json={"cash_tax_rate":5,"card_tax_rate":16,"service_charge_rate":7})
         await call("PATCH", "/config/tax", role="ADMIN", json={"cash_tax_rate":5,"card_tax_rate":16})
         assert (await call("GET", "/config", role="ADMIN"))["service_charge_rate"]==7
+        # Spam orders: guest limits, approval of large orders, cancelling and blocking a table.
+        PASSWORD = "Strong-test-password-123"
+        await call("POST", "/tables", role="ADMIN", json={"table_number":92, "capacity":4, "section":"Tests"})
+        opened92 = await call("POST", "/tables/92/open", role="WAITER")
+        visit92 = opened92["session"]["id"]
+        with SessionLocal() as db:
+            guest92 = security.guest_access(visit92, db); db.commit()
+        dishes = [(await call("POST", "/menu", role="ADMIN", json={"name":f"Limit dish {n}", "category":"Tests", "price":price, "image_url":"", "stock_count":stock, "modifiers":[]}))["item"]["id"]
+                  for n, (price, stock) in enumerate([(100, 500), (100, 500), (100, 500), (100, 500), (6000, 2)])]
+        def lines(*wanted): return {"items":[{"item_id":dishes[i], "name":"x", "price":0, "qty":qty} for i, qty in wanted]}
+        async def dish(i): return next(x for x in (await call("GET", "/state", role="ADMIN"))["menu_items"] if x["id"]==dishes[i])
+        async def visit(): return next(t for t in (await call("GET", "/state", role="ADMIN"))["tables"] if t["table_number"]==92)
+        async def guest_order(status, *wanted, **extra): return await call("POST", "/tables/92/orders", status, guest=guest92, json={**lines(*wanted), **extra})
+        await guest_order(409, (0, 11))
+        await guest_order(409, (0, 6), (0, 5))  # the same dish on two lines still counts together
+        await guest_order(409, (0, 10), (1, 10), (2, 10), (3, 1))
+        assert (await dish(0))["stock_count"]==500
+        shown = (await call("GET", "/public/state?table_number=92", guest=guest92))
+        assert shown["config"]["guest_max_per_dish"]==10 and shown["config"]["guest_max_items"]==30 and shown["tables"][0]["guest_orders_blocked"] is False
+        small = (await guest_order(200, (0, 10), (1, 10), (2, 10), request_id="limit-replay-check-1"))["order"]
+        assert small["status"]=="PENDING"
+        big = (await guest_order(200, (4, 2)))["order"]
+        assert big["status"]=="NEEDS_APPROVAL" and (await dish(4))["is_available"] is False
+        settle92 = {"expected_session_id":visit92, "payment_method":"CASH"}
+        assert "waiting order" in (await call("POST", "/tables/92/checkout", 409, role="ADMIN", json=settle92))["detail"]
+        await call("PATCH", f"/orders/{big['id']}/status", 409, role="KITCHEN", json={"status":"COOKING"})
+        for action in ("approve", "cancel"):
+            await call("POST", f"/orders/{big['id']}/{action}", 403, role="KITCHEN")
+            await call("POST", f"/orders/{big['id']}/{action}", 401, guest=guest92)
+        await call("POST", "/orders/999999/cancel", 404, role="WAITER")
+        for _ in range(2):  # pressing twice returns the stock once
+            assert (await call("POST", f"/orders/{big['id']}/cancel", role="WAITER"))["order"]["status"]=="CANCELLED"
+        assert (await dish(4))["stock_count"]==2 and (await dish(4))["is_available"] is True
+        assert (await visit())["active_session"]["subtotal"]==3000
+        await call("POST", f"/orders/{big['id']}/approve", 409, role="WAITER")
+        await call("PATCH", f"/orders/{big['id']}/status", 409, role="KITCHEN", json={"status":"COOKING"})
+        approved = (await guest_order(200, (4, 2)))["order"]
+        assert (await call("POST", f"/orders/{approved['id']}/approve", role="WAITER"))["order"]["status"]=="PENDING"
+        # Three orders sent: the fourth waits, but a repeat of an accepted one still answers, and waiters are never limited.
+        await guest_order(429, (0, 1))
+        assert (await guest_order(200, (0, 10), (1, 10), (2, 10), request_id="limit-replay-check-1"))["order"]["id"]==small["id"]
+        by_waiter = (await call("POST", "/tables/92/orders", role="WAITER", json={**lines((0, 150)), "ordered_by":"WAITER"}))["order"]
+        assert by_waiter["status"]=="PENDING"
+        await call("PATCH", "/config/preferences", 422, role="ADMIN", json={"guest_max_per_dish":0})
+        await call("PATCH", "/config/preferences", 403, role="WAITER", json={"guest_max_orders":20})
+        await call("PATCH", "/config/preferences", role="ADMIN", json={"guest_max_orders":20, "guest_max_per_dish":12, "approval_above":0})
+        cfg = await call("GET", "/config", role="ADMIN")
+        assert cfg["guest_max_orders"]==20 and cfg["guest_max_items"]==30 and cfg["simple_mode"] is not None
+        assert (await guest_order(200, (0, 12), (1, 5)))["order"]["status"]=="PENDING"
+        # Orders sent at the same moment are still counted one by one.
+        await call("PATCH", "/config/preferences", role="ADMIN", json={"guest_max_orders":5})
+        burst = await asyncio.gather(*(client.post("/tables/92/orders", headers={"X-Restaurant":"main", "X-Guest-Token":guest92}, json=lines((0, 1))) for _ in range(4)))
+        assert sorted(r.status_code for r in burst)==[200, 429, 429, 429], [r.status_code for r in burst]
+        checks += 1
+        await call("PATCH", "/config/preferences", role="ADMIN", json={"guest_max_orders":60})
+        await call("POST", "/tables/92/block", 403, role="KITCHEN", json={"blocked":True})
+        await call("POST", "/tables/92/block", 401, guest=guest92, json={"blocked":False})
+        await call("POST", "/tables/92/block", role="WAITER", json={"blocked":True})
+        assert (await visit())["guest_orders_blocked"] is True
+        await guest_order(409, (0, 1))
+        await call("POST", "/tables/92/orders", role="WAITER", json={**lines((0, 1)), "ordered_by":"WAITER"})
+        await call("POST", "/tables/92/block", role="WAITER", json={"blocked":False})
+        await guest_order(200, (0, 1))
+        # Cooking has started: too late to cancel. Cancelled orders stay off the bill, the receipt and the day's totals.
+        open_orders = [o for o in (await visit())["active_session"]["orders"] if o["status"]=="PENDING"]
+        await call("POST", f"/orders/{open_orders[0]['id']}/cancel", role="ADMIN")
+        for order in open_orders[1:]:
+            for step in ("COOKING", "READY"): await call("PATCH", f"/orders/{order['id']}/status", role="KITCHEN", json={"status":step})
+        await call("POST", f"/orders/{open_orders[1]['id']}/cancel", 409, role="ADMIN")
+        expected = sum(o["round_total"] for o in open_orders[1:])
+        bill = (await call("POST", "/tables/92/checkout", role="ADMIN", json=settle92))["receipt"]
+        assert bill["subtotal"]==expected
+        await call("POST", f"/orders/{open_orders[1]['id']}/cancel", 409, role="ADMIN")
+        log = [(e["actor"], e["action"]) for e in await call("GET", "/audit", role="ADMIN")]
+        for entry in (("waiter", "ORDER_CANCELLED"), ("waiter", "ORDER_APPROVED"), ("waiter", "GUEST_ORDERS_STOPPED"), ("admin", "ORDER_CANCELLED")): assert entry in log, entry
+
+        # Sign-in codes: one shared site, and the same username may exist in every restaurant.
+        third = await call("POST", "/developer/clients", role="DEVELOPER", json={"name":"Second restaurant", "tier":"PRO"})
+        third_slug = f"restaurant-{third['id']}"
+        assert tenant["code"]=="secondrestaurant" and third["code"]=="secondrestaurant2"
+        for bad in ("ab", "Has Space", "main", "restaurant-7", "x"*31):
+            await call("PUT", f"/developer/clients/{third['id']}", 422, role="DEVELOPER", json={"code":bad})
+        await call("PUT", f"/developer/clients/{third['id']}", 409, role="DEVELOPER", json={"code":"secondrestaurant"})
+        assert (await call("PUT", f"/developer/clients/{third['id']}", role="DEVELOPER", json={"code":" KababHouse "}))["code"]=="kababhouse"
+        assert await call("GET", "/public/restaurant", tenant=third_slug)=={"name":"Second restaurant", "code":"kababhouse"}
+        assert (await call("GET", "/public/restaurant"))["code"]==""
+        await call("POST", "/staff", role="DEVELOPER", tenant=third_slug, json={"username":"owner2", "name":"Another owner", "role":"ADMIN", "password":"Another-test-password-9"})
+        # The typed code decides the restaurant, whatever link the device opened.
+        signed = await call("POST", "/auth/login", tenant=slug, json={"restaurant":"KababHouse ", "username":"owner2", "password":"Another-test-password-9"})
+        assert signed["restaurant"]==third_slug and signed["restaurant_code"]=="kababhouse"
+        tokens["THIRD"] = signed["token"]
+        assert (await call("GET", "/auth/me", role="THIRD", tenant=third_slug))["username"]=="owner2"
+        await call("GET", "/state", 401, role="THIRD", tenant=slug)
+        await call("POST", "/auth/login", 401, tenant=slug, json={"restaurant":"secondrestaurant", "username":"owner2", "password":"Another-test-password-9"})
+        await call("POST", "/auth/login", 404, tenant=slug, json={"restaurant":"nosuchplace", "username":"owner2", "password":PASSWORD})
+        assert (await call("POST", "/auth/login", tenant=slug, json={"restaurant":"main", "username":"admin", "password":PASSWORD}))["restaurant"]=="main"
+        # Changing your own password: the old one is needed, other devices are signed out, this one is not.
+        other = await call("POST", "/auth/login", tenant=slug, json={"restaurant":"main", "username":"kitchen", "password":PASSWORD})
+        tokens["OTHER_DEVICE"] = other["token"]
+        await call("POST", "/auth/password", 401, json={"current_password":PASSWORD, "new_password":"Changed-test-password-5"})
+        await call("POST", "/auth/password", 403, role="KITCHEN", json={"current_password":"wrong", "new_password":"Changed-test-password-5"})
+        await call("POST", "/auth/password", 422, role="KITCHEN", json={"current_password":PASSWORD, "new_password":"short"})
+        await call("POST", "/auth/password", role="KITCHEN", json={"current_password":PASSWORD, "new_password":"Changed-test-password-5"})
+        await call("GET", "/state", role="KITCHEN")
+        await call("GET", "/state", 401, role="OTHER_DEVICE")
+        # The platform owner's password lives in the main restaurant even while another one is open.
+        await call("POST", "/auth/password", role="DEVELOPER", tenant=slug, json={"current_password":PASSWORD, "new_password":"Changed-test-password-6"})
+        with SessionLocal() as db:
+            assert security.verify_password("Changed-test-password-6", db.get(security.StaffAccount, "developer").password_hash)
+            assert security.verify_password("Changed-test-password-5", db.get(security.StaffAccount, "kitchen").password_hash)
+        # Five wrong passwords lock that account for this connection only; the right one does not get through.
+        wrong = {"restaurant":"kababhouse", "username":"owner2", "password":"wrong"}
+        for _ in range(5): await call("POST", "/auth/login", 401, tenant=third_slug, json=wrong)
+        locked = await call("POST", "/auth/login", 429, tenant=third_slug, json={**wrong, "password":"Another-test-password-9"})
+        assert "5 minutes" in locked["detail"]
+        await call("GET", "/auth/me", role="THIRD", tenant=third_slug)  # already signed in: not affected
+        with tenancy.get_factory(third_slug)() as db:
+            assert security.authenticate("owner2", "Another-test-password-9", db, connection="another-connection")["token"]
+        checks += 1
         await call("POST", "/auth/logout",role="WAITER")
         await call("GET", "/state",401,role="WAITER")
         # Persistent throttle applies even with fresh connections.
