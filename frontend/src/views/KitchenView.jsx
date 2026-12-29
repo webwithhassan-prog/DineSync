@@ -63,7 +63,7 @@ function ElapsedTimer({ createdAt }) {
 }
 
 export default function KitchenView() {
-  const { state, refreshState, showToast, currentTier } = useDineSync();
+  const { state, refreshState, showToast } = useDineSync();
   const [filterStatus, setFilterStatus] = useState('ACTIVE'); // 'ACTIVE' | 'ALL'
   const [stationFilter, setStationFilter] = useState('ALL'); // 'ALL' | 'GRILL' | 'FRYER' | 'DRINK_BAR'
   const [isStockDrawerOpen, setIsStockDrawerOpen] = useState(false);
@@ -73,7 +73,7 @@ export default function KitchenView() {
 
   // Simple mode (on by default) shows one queue for the whole kitchen.
   const simpleMode = state?.config?.simple_mode !== false;
-  const showStations = currentTier === 'ENTERPRISE' && !simpleMode;
+  const showStations = !simpleMode;
 
   // Without station views, keep a single queue (stationFilter = 'ALL')
   useEffect(() => {
@@ -254,7 +254,7 @@ export default function KitchenView() {
           </div>
         </div>
 
-        {/* Station Routing Tabs (Enterprise Tier Only) vs Unified Queue Label */}
+        {/* Station tabs (hidden while simple screens are on) */}
         {showStations ? (
           <div className="flex items-center gap-1.5 mt-2.5 pt-2.5 border-t border-zinc-800/80 overflow-x-auto scrollbar-none">
             {stations.map((st) => {
@@ -279,17 +279,7 @@ export default function KitchenView() {
               );
             })}
           </div>
-        ) : currentTier === 'ENTERPRISE' ? null : (
-          <div className="mt-2.5 pt-2 border-t border-zinc-800/80 flex items-center justify-between text-xs text-zinc-400">
-            <span className="flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span>
-                One queue for all orders
-              </span>
-            </span>
-            <span className="text-xs text-zinc-400">Station views come with the Enterprise plan</span>
-          </div>
-        )}
+        ) : null}
       </header>
 
       {/* Main KDS Workspace with Fluid Layout Animations */}
@@ -489,7 +479,7 @@ export default function KitchenView() {
 
               <div className="flex-1 overflow-y-auto p-4 space-y-2">
                 {state.menu_items.map((item) => {
-                  const isLow = currentTier === 'ENTERPRISE' && item.is_available && item.stock_count >= 1 && item.stock_count <= 5;
+                  const isLow = item.is_available && item.stock_count >= 1 && item.stock_count <= 5;
                   const isOut = !item.is_available || item.stock_count === 0;
 
                   return (

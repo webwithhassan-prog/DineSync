@@ -11,16 +11,22 @@ const chapters = guideText.trim().split(/^## /m).slice(1).map(part => {
   return {title, id: title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, ''), blocks: lines.join('\n').trim().split(/\n\s*\n/)};
 });
 
-const plans = [
-  ['Lite', '2,500', 'Cafés & counter service', ['Guests order from the table QR.', 'The QR starts the visit by itself.', 'One shared kitchen queue.']],
-  ['Pro', '5,500', 'Full-service restaurants', ['Waiter and guest QR ordering.', 'Waiter opens each table; optional table code.', 'One shared kitchen queue.']],
-  ['Enterprise', '9,500', 'Larger floors & kitchens', ['Everything in Pro.', 'Arrange tables on a floor plan.', 'Filter tickets by kitchen station.']],
+// One package. Yearly is 12 x 15,000 less 10%.
+const prices = [
+  {name: 'Monthly', price: '15,000', per: 'month', text: 'Pay month by month.'},
+  {name: 'Yearly', price: '162,000', per: 'year', text: 'One payment for 12 months. You save PKR 18,000, so it works out at PKR 13,500 a month.', save: 'Save 10%'},
+];
+const included = [
+  'QR menu for guests in English and Urdu', 'Menu designs and printed menus', 'Waiter ordering and live floor plan',
+  'Kitchen screen with station filters', 'Cashier, receipts and refunds', 'Table QR code printing',
+  'Protection from spam orders', 'Guest feedback and reward stamps', 'Daily insights and activity history',
+  'Separate sign-ins for your team', 'Automatic backups', 'Works on phones, tablets and computers',
 ];
 
 // Sales contact on the public pages (wa.me needs the number without + or 0).
 const CONTACT = {name: 'Creative Sites', display: '0325-4794440', whatsapp: '923254794440'};
 const whatsappLink = `https://wa.me/${CONTACT.whatsapp}?text=${encodeURIComponent('Hi, I would like a DineSync demo for my restaurant.')}`;
-const planLink = plan => `https://wa.me/${CONTACT.whatsapp}?text=${encodeURIComponent(`Hi, I would like the DineSync ${plan} plan for my restaurant.`)}`;
+const priceLink = name => `https://wa.me/${CONTACT.whatsapp}?text=${encodeURIComponent(`Hi, I would like DineSync for my restaurant (${name.toLowerCase()} payment).`)}`;
 
 const mealSteps = [
   {Icon: UserRound, who: 'Waiter', title: 'Open the table', text: 'When guests sit down, the waiter taps “Open table” on the Floor screen. Its QR code now accepts orders.'},
@@ -36,7 +42,7 @@ const roles = [
   {Icon: ChefHat, title: 'Kitchen', text: 'Tickets in order of arrival with options and notes, a timer on each, station filters, sold-out switch and restock.'},
   {Icon: ReceiptText, title: 'Cashier', text: 'One clear bill per table with tax and service charge, cash or card machine, printable 80 mm receipt, WhatsApp share, refunds.'},
   {Icon: BarChart3, title: 'Owner', text: 'Guided setup, menu and staff management, daily insights on preparation and response times, feedback, activity history, backups.'},
-  {Icon: Building2, title: 'Several branches', text: 'One sign-in manages many restaurants. Each has its own menu, team, records and plan, and nothing is shared between them.'},
+  {Icon: Building2, title: 'Several branches', text: 'One sign-in manages many restaurants. Each has its own menu, team and records, and nothing is shared between them.'},
 ];
 
 const features = [
@@ -71,7 +77,7 @@ const faqs = [
   ['Does DineSync take card payments?', 'It records cash and card-machine payments. Cards are charged on your own card machine; DineSync does not charge cards itself.'],
   ['Does it need the internet?', 'It needs a network. It can run on your restaurant Wi-Fi from one computer, or online from a hosted server.'],
   ['What happens if the Wi-Fi drops while a guest is ordering?', 'The guest sees a warning and the cart is kept. When they try again the same order is sent once, never twice.'],
-  ['Do guests need a table code?', 'Not by default: once a waiter opens the table, its QR is enough. You can switch on “Guests need a table code” in Manage → Settings, or let guests open a free table themselves by scanning. Lite cafés never need one.'],
+  ['Do guests need a table code?', 'Not by default: once a waiter opens the table, its QR is enough. You can switch on “Guests need a table code” in Manage → Settings, or let guests open a free table themselves by scanning.'],
   ['Can guests change prices or order to another table?', 'No. The server checks every price, and a guest can only join a table that staff have opened.'],
   ['Can a waiter see sales or change the menu?', 'No. Each person signs in with their own account and sees only the screens for their role.'],
   ['What if the computer breaks?', 'Automatic backups are kept on that computer. For real protection, ask your administrator to set up a copy on a separate drive or online storage.'],
@@ -84,7 +90,7 @@ const facts = [
   {Icon: Smartphone, text: 'No app for guests to install'},
   {Icon: Languages, text: 'Menu in English and Urdu'},
   {Icon: Wifi, text: 'Runs on your restaurant Wi-Fi'},
-  {Icon: ReceiptText, text: 'From PKR 2,500 a month'},
+  {Icon: ReceiptText, text: 'PKR 15,000 a month, everything included'},
 ];
 
 // Small drawings of the staff screens (not live data).
@@ -216,8 +222,9 @@ function OwnerHome({url}) {
       <div className="op-need-grid">{needs.map(({Icon, title, text}) => <article key={title}><Icon/><h3>{title}</h3><p>{text}</p></article>)}</div>
     </section>
 
-    <section className="op-section op-pricing" id="pricing" aria-labelledby="pricing-title"><div className="op-section-heading"><p className="op-kicker">Pricing</p><h2 id="pricing-title">Choose a plan for your restaurant.</h2><p>Standard monthly prices per restaurant, in Pakistani rupees. Every plan includes the guest menu, kitchen screen, cashier, receipts, insights and backups. Your administrator can confirm any custom rate for your location.</p></div>
-      <div className="op-plan-grid">{plans.map(([name, price, fit, points]) => <article className="op-plan" key={name}><h3>{name}</h3><p>{fit}</p><div className="op-price"><span>PKR</span> {price}<small> / month</small></div><ul>{points.map(item => <li key={item}><Check size={16}/>{item}</li>)}</ul><a className={`op-button op-plan-button${name === 'Pro' ? ' op-button-light' : ''}`} href={planLink(name)} target="_blank" rel="noopener noreferrer" aria-label={`Ask about the ${name} plan on WhatsApp`}><MessageCircle size={17}/>Ask about {name}</a></article>)}</div>
+    <section className="op-section op-pricing" id="pricing" aria-labelledby="pricing-title"><div className="op-section-heading"><p className="op-kicker">Pricing</p><h2 id="pricing-title">One package. Everything included.</h2><p>The price is per restaurant, in Pakistani rupees. Pay by the month, or pay for a year and save 10%.</p></div>
+      <div className="op-plan-grid">{prices.map(({name, price, per, text, save}) => <article className="op-plan" key={name}><h3>{name}{save && <span className="op-save">{save}</span>}</h3><div className="op-price"><span>PKR</span> {price}<small> / {per}</small></div><p>{text}</p><a className={`op-button op-plan-button${save ? ' op-button-light' : ''}`} href={priceLink(name)} target="_blank" rel="noopener noreferrer" aria-label={`Ask about ${name.toLowerCase()} payment on WhatsApp`}><MessageCircle size={17}/>Ask about {name.toLowerCase()}</a></article>)}</div>
+      <div className="op-included"><h3>Included with both</h3><ul>{included.map(item => <li key={item}><Check size={16}/>{item}</li>)}</ul></div>
     </section>
 
     <section className="op-section op-faq-wrap" id="faq" aria-labelledby="faq-title">
@@ -233,7 +240,7 @@ function OwnerHome({url}) {
 
 function OwnerGuide({url}) {
   return <>
-    <div className="op-guide-intro"><p className="op-kicker">Restaurant handbook</p><h1>The owner’s <em>guide.</em></h1><p className="op-lede">Choose a plan, set up your team and take your first table from QR scan to receipt.</p><div className="op-actions"><a className="op-button" href={url('/manage', {section:'Setup'})}>Open guided setup <ArrowUpRight size={17}/></a><a className="op-text-link" href={guideFile} download="DineSync-Owner-Guide.md"><Download size={16}/>Download guide</a></div></div>
+    <div className="op-guide-intro"><p className="op-kicker">Restaurant handbook</p><h1>The owner’s <em>guide.</em></h1><p className="op-lede">Set up your restaurant and team and take your first table from QR scan to receipt.</p><div className="op-actions"><a className="op-button" href={url('/manage', {section:'Setup'})}>Open guided setup <ArrowUpRight size={17}/></a><a className="op-text-link" href={guideFile} download="DineSync-Owner-Guide.md"><Download size={16}/>Download guide</a></div></div>
     <div className="op-guide-layout"><nav className="op-contents" aria-label="Guide contents"><h2>In this guide</h2>{chapters.map(chapter => <a key={chapter.id} href={'#'+chapter.id}>{chapter.title}</a>)}</nav>
       <div className="op-chapters">{chapters.map(chapter => <section id={chapter.id} key={chapter.id}><h2>{chapter.title}</h2>{chapter.blocks.map(block => <GuideBlock key={block} text={block}/>)}</section>)}</div>
     </div>

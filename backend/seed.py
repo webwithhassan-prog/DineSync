@@ -19,9 +19,8 @@ def seed_database(db: Session):
             restaurant_name="DineSync Grill & Café - Gulberg Branch",
             owner_name="Tariq Mahmood",
             owner_phone="+92 300 1234567",
-            subscription_tier="ENTERPRISE",
             subscription_status="ACTIVE",
-            monthly_fee_pkr=9500,
+            monthly_fee_pkr=15000,
             billing_cycle_end="2026-12-08",
         )
         db.add(cfg)

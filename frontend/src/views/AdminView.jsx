@@ -60,7 +60,6 @@ export default function AdminView() {
     refreshState,
     showToast,
     setReceiptModalData,
-    currentTier,
     setIsQrModalOpen,
     setPreviewTable,
   } = useDineSync();
@@ -500,15 +499,6 @@ export default function AdminView() {
               <h1 className="font-display text-2xl sm:text-[28px] font-normal tracking-tight text-zinc-900">
                 {state.config?.restaurant_name || 'DineSync Grill & Café'}
               </h1>
-              <span className={`text-xs font-mono font-bold uppercase px-2 py-0.5 rounded-full border ${
-                currentTier === 'LITE'
-                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                  : currentTier === 'PRO'
-                  ? 'bg-amber-50 text-amber-900 border-amber-200'
-                  : 'bg-zinc-900 text-white border-zinc-900 shadow-xs'
-              }`}>
-                {currentTier} PLAN
-              </span>
             </div>
             <p className="text-xs text-zinc-500 mt-0.5">
               A clear view of your tables, bills, and menu.

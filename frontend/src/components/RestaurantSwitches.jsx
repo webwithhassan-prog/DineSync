@@ -14,7 +14,6 @@ const SWITCHES = [
 export default function RestaurantSwitches() {
   const { state, refreshState } = useDineSync();
   const config = state.config || {};
-  const lite = config.subscription_tier === 'LITE';
   const [saving, setSaving] = useState(''), [saved, setSaved] = useState(''), [error, setError] = useState('');
   const value = (key, fallback) => (config[key] ?? fallback) !== false;
   const change = async (key, on) => {
@@ -23,12 +22,10 @@ export default function RestaurantSwitches() {
     catch (e) { setError(e.message); }
     finally { setSaving(''); }
   };
-  const visible = SWITCHES.filter(([key]) => !lite || key === 'simple_mode');
   return <section className="ds-card ds-card-padded ds-switches">
     <div className="ds-card-heading"><div><h2>Restaurant settings</h2><p>Changes save straight away and apply to every screen and phone.</p></div></div>
-    {lite && <p className="ds-helper ds-switches-note">On the Lite plan, guests always connect by scanning the table QR. No waiter or code is needed.</p>}
     {error && <Notice>{error}</Notice>}
-    <div className="ds-switch-list">{visible.map(([key, title, help, fallback]) => {
+    <div className="ds-switch-list">{SWITCHES.map(([key, title, help, fallback]) => {
       const on = value(key, fallback), off = key === 'guest_can_open_table' && value('require_table_code', false);
       return <label key={key} className={`ds-switch-row ${off ? 'is-disabled' : ''}`}>
         <span className="ds-switch-text"><strong>{title}</strong><span>{off ? 'Turn off "Guests need a table code" first.' : help}</span>

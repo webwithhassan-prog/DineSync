@@ -41,7 +41,7 @@ def ensure_sqlite_columns():
                 "owner_name": "TEXT DEFAULT ''",
                 "owner_phone": "TEXT DEFAULT ''",
                 "subscription_status": "TEXT DEFAULT 'ACTIVE'",
-                "monthly_fee_pkr": "INTEGER DEFAULT 9500",
+                "monthly_fee_pkr": "INTEGER DEFAULT 15000",
                 "billing_cycle_end": "TEXT DEFAULT '2026-12-08'",
                 "cash_tax_rate": "REAL DEFAULT 5.0",
                 "card_tax_rate": "REAL DEFAULT 16.0",
@@ -172,7 +172,7 @@ async def guarded_request(request: Request, call_next):
             allowed = {"ADMIN", "DEVELOPER"}
             if path in {"/auth/me", "/auth/logout", "/auth/password", "/state", "/config"} or path.endswith(("/session", "/qr-token")):
                 allowed |= {"WAITER", "KITCHEN"}
-            if path.startswith("/developer") or path == "/config/tier": allowed = {"DEVELOPER"}
+            if path.startswith("/developer"): allowed = {"DEVELOPER"}
             elif path.endswith(("/open", "/clear-alert", "/block")): allowed |= {"WAITER"}
             elif path.startswith("/orders/") and path.endswith("/status"): allowed |= {"WAITER", "KITCHEN"}
             elif path.startswith("/orders/") and path.endswith(("/approve", "/cancel")): allowed |= {"WAITER"}
@@ -246,7 +246,7 @@ def public_state(table_number: int, request: Request, db: Session = Depends(get_
             "receipt": receipt.data if receipt else None,
             "loyalty": {"enabled": cfg.loyalty_enabled, "target": cfg.loyalty_target, "reward": cfg.loyalty_reward, "reward_ur": cfg.loyalty_reward_ur}, "guest_verified": bool(session),
             "feedback_submitted": bool(authorized_session and db.query(models.GuestFeedback).filter_by(session_id=authorized_session.id).first()),
-            "config": {"restaurant_name": cfg.restaurant_name, "subscription_tier": cfg.subscription_tier,
+            "config": {"restaurant_name": cfg.restaurant_name,
                        "cash_tax_rate": cfg.cash_tax_rate, "card_tax_rate": cfg.card_tax_rate,
                        "service_charge_rate": cfg.service_charge_rate, "subscription_status": cfg.subscription_status,
                        "require_table_code": bool(cfg.require_table_code), "simple_mode": bool(cfg.simple_mode),
@@ -405,9 +405,8 @@ def get_restaurant_config(db: Session) -> models.RestaurantConfig:
             restaurant_name="My Restaurant",
             owner_name="",
             owner_phone="",
-            subscription_tier="ENTERPRISE",
             subscription_status="ACTIVE",
-            monthly_fee_pkr=9500,
+            monthly_fee_pkr=models.MONTHLY_PRICE_PKR,
             billing_cycle_end="2026-12-08",
             cash_tax_rate=5.0,
             card_tax_rate=16.0,
@@ -535,43 +534,8 @@ def get_full_state(db: Session = Depends(get_db)):
 
 @app.get("/config", response_model=schemas.RestaurantConfigOut)
 def get_config(db: Session = Depends(get_db)):
-    """Restaurant settings and plan."""
+    """Restaurant settings."""
     return get_restaurant_config(db)
-
-
-@app.patch("/config/tier", response_model=schemas.RestaurantConfigOut)
-async def update_subscription_tier(req: schemas.UpdateTierRequest, db: Session = Depends(get_db)):
-    """Change the plan (LITE, PRO, ENTERPRISE)."""
-    valid_tiers = ["LITE", "PRO", "ENTERPRISE"]
-    target_tier = req.tier.upper().strip()
-    if target_tier not in valid_tiers:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid tier: '{req.tier}'. Must be one of {valid_tiers}.",
-        )
-
-    cfg = get_restaurant_config(db)
-    cfg.subscription_tier = target_tier
-    db.commit()
-    db.refresh(cfg)
-
-    await manager.broadcast({
-        "event": "STATE_UPDATED",
-        "type": "TIER_UPDATED",
-        "tier": target_tier,
-        "config": {
-            "id": cfg.id,
-            "restaurant_name": cfg.restaurant_name,
-            "owner_name": cfg.owner_name,
-            "owner_phone": cfg.owner_phone,
-            "subscription_tier": cfg.subscription_tier,
-            "subscription_status": cfg.subscription_status,
-            "monthly_fee_pkr": cfg.monthly_fee_pkr,
-            "billing_cycle_end": cfg.billing_cycle_end,
-        },
-    })
-
-    return cfg
 
 
 # Developer portal (all restaurants)
@@ -583,10 +547,9 @@ def get_developer_overview(db: Session = Depends(get_db)):
     clients = db.query(models.SaaSTenantClient).order_by(models.SaaSTenantClient.id.asc()).all()
 
     # Calculate MRR
-    tier_fee_map = {"LITE": 2500, "PRO": 5500, "ENTERPRISE": 9500}
     mrr = 0
     if cfg.subscription_status in ["ACTIVE", "TRIAL"]:
-        mrr += cfg.monthly_fee_pkr or tier_fee_map.get(cfg.subscription_tier, 9500)
+        mrr += cfg.monthly_fee_pkr
 
     for c in clients:
         if c.status in ["ACTIVE", "TRIAL"]:
@@ -637,7 +600,6 @@ async def update_tax_config(req: schemas.TaxConfigUpdate, db: Session = Depends(
             "restaurant_name": cfg.restaurant_name,
             "owner_name": cfg.owner_name,
             "owner_phone": cfg.owner_phone,
-            "subscription_tier": cfg.subscription_tier,
             "subscription_status": cfg.subscription_status,
             "monthly_fee_pkr": cfg.monthly_fee_pkr,
             "billing_cycle_end": cfg.billing_cycle_end,
@@ -664,16 +626,8 @@ async def update_preferences(req: schemas.PreferencesUpdate, db: Session = Depen
 
 @app.patch("/developer/subscription", response_model=schemas.RestaurantConfigOut)
 async def update_developer_subscription(req: schemas.UpdateSubscriptionRequest, db: Session = Depends(get_db)):
-    """Update a restaurant's plan, status or details."""
+    """Update a restaurant's status or details."""
     cfg = get_restaurant_config(db)
-    tier_fee_map = {"LITE": 2500, "PRO": 5500, "ENTERPRISE": 9500}
-
-    if req.tier:
-        target_tier = req.tier.upper().strip()
-        if target_tier in tier_fee_map:
-            cfg.subscription_tier = target_tier
-            if req.monthly_fee_pkr is None:
-                cfg.monthly_fee_pkr = tier_fee_map[target_tier]
 
     if req.status:
         target_status = req.status.upper().strip()
@@ -705,7 +659,6 @@ async def update_developer_subscription(req: schemas.UpdateSubscriptionRequest, 
     await manager.broadcast({
         "event": "STATE_UPDATED",
         "type": "SUBSCRIPTION_CHANGED",
-        "tier": cfg.subscription_tier,
         "status": cfg.subscription_status,
         "monthly_fee_pkr": cfg.monthly_fee_pkr,
         "config": {
@@ -713,7 +666,6 @@ async def update_developer_subscription(req: schemas.UpdateSubscriptionRequest, 
             "restaurant_name": cfg.restaurant_name,
             "owner_name": cfg.owner_name,
             "owner_phone": cfg.owner_phone,
-            "subscription_tier": cfg.subscription_tier,
             "subscription_status": cfg.subscription_status,
             "monthly_fee_pkr": cfg.monthly_fee_pkr,
             "billing_cycle_end": cfg.billing_cycle_end,
@@ -728,17 +680,14 @@ async def update_developer_subscription(req: schemas.UpdateSubscriptionRequest, 
 @app.post("/developer/clients", response_model=schemas.SaaSTenantClientOut)
 async def onboard_developer_client(req: schemas.OnboardClientRequest, db: Session = Depends(get_db)):
     """Add a new restaurant."""
-    tier_fee_map = {"LITE": 2500, "PRO": 5500, "ENTERPRISE": 9500}
-    target_tier = req.tier
     if not req.name.strip(): raise HTTPException(422, "Restaurant name is required")
-    fee = req.monthly_fee_pkr if req.monthly_fee_pkr is not None else tier_fee_map.get(target_tier, 5500)
+    fee = req.monthly_fee_pkr if req.monthly_fee_pkr is not None else models.MONTHLY_PRICE_PKR
 
     client = models.SaaSTenantClient(
         name=req.name.strip(),
         branch=req.branch.strip(),
         owner_name=req.owner_name.strip(),
         owner_phone=req.owner_phone.strip(),
-        tier=target_tier,
         status="ACTIVE",
         monthly_fee_pkr=fee,
         payment_method=req.payment_method.strip(),
@@ -768,7 +717,6 @@ async def edit_developer_client(client_id: int, req: schemas.UpdateClientRequest
     if not client:
         raise HTTPException(status_code=404, detail="Client not found")
 
-    tier_fee_map = {"LITE": 2500, "PRO": 5500, "ENTERPRISE": 9500}
     if req.name is not None:
         if not req.name.strip(): raise HTTPException(422, "Restaurant name is required")
         client.name = req.name.strip()
@@ -778,10 +726,6 @@ async def edit_developer_client(client_id: int, req: schemas.UpdateClientRequest
         client.owner_name = req.owner_name.strip()
     if req.owner_phone is not None:
         client.owner_phone = req.owner_phone.strip()
-    if req.tier is not None:
-        client.tier = req.tier
-        if req.monthly_fee_pkr is None:
-            client.monthly_fee_pkr = tier_fee_map[req.tier]
     if req.status is not None:
         client.status = req.status
     if req.monthly_fee_pkr is not None:
@@ -804,7 +748,7 @@ async def edit_developer_client(client_id: int, req: schemas.UpdateClientRequest
         raise HTTPException(409, "Another restaurant already uses this code")
     db.refresh(client)
 
-    tenancy.sync_client(client, req.model_fields_set | ({"monthly_fee_pkr"} if req.tier else set()) | ({"billing_cycle_end"} if req.status == "ACTIVE" else set()))
+    tenancy.sync_client(client, req.model_fields_set | ({"billing_cycle_end"} if req.status == "ACTIVE" else set()))
 
     await manager.broadcast({
         "event": "STATE_UPDATED",
@@ -845,28 +789,20 @@ async def delete_developer_client(client_id: int, db: Session = Depends(get_db))
 
 @app.patch("/developer/clients/{client_id}")
 async def update_developer_client(client_id: int, payload: Dict[str, Any] = Body(...), db: Session = Depends(get_db)):
-    """Change a restaurant's status or plan."""
+    """Change a restaurant's status."""
     client = db.query(models.SaaSTenantClient).filter(models.SaaSTenantClient.id == client_id).first()
     if not client:
         raise HTTPException(status_code=404, detail="Client not found")
 
-    tier_fee_map = {"LITE": 2500, "PRO": 5500, "ENTERPRISE": 9500}
-    # Only these two fields can change here.
-    if set(payload) - {"status", "tier"} or not payload: raise HTTPException(422, "Send a restaurant status or plan")
-    if "status" in payload and payload["status"] not in {"ACTIVE", "TRIAL", "PAST_DUE", "SUSPENDED"}: raise HTTPException(422, "Invalid restaurant status")
-    if "tier" in payload and payload["tier"] not in tier_fee_map: raise HTTPException(422, "Invalid restaurant plan")
-    if "status" in payload:
-        client.status = payload["status"].upper().strip()
-    if "tier" in payload:
-        target_tier = payload["tier"].upper().strip()
-        if target_tier in tier_fee_map:
-            client.tier = target_tier
-            client.monthly_fee_pkr = tier_fee_map[target_tier]
+    # Only the status can change here.
+    if set(payload) != {"status"}: raise HTTPException(422, "Send a restaurant status")
+    if payload["status"] not in {"ACTIVE", "TRIAL", "PAST_DUE", "SUSPENDED"}: raise HTTPException(422, "Invalid restaurant status")
+    client.status = payload["status"]
 
     db.commit()
     db.refresh(client)
 
-    tenancy.sync_client(client, set(payload) | ({"monthly_fee_pkr"} if "tier" in payload else set()))
+    tenancy.sync_client(client, {"status"})
 
     await manager.broadcast({
         "event": "STATE_UPDATED",
@@ -1197,14 +1133,12 @@ def verify_table_pin(table_number: int, req: schemas.VerifyPinRequest, db: Sessi
     active = get_active_session(table.id, db)
     key = db.get(models.GuestTableKey, table.id)
     qr_ok = bool(key and req.qr_token and secrets.compare_digest(key.token, req.qr_token))
-    # Lite: the table QR alone admits a guest and starts the visit.
-    lite_qr = cfg.subscription_tier == "LITE" and qr_ok
     # Owner setting: a guest scanning a free table's QR opens it (no code needed while it is on).
     self_open = qr_ok and not active and cfg.guest_can_open_table and not cfg.require_table_code
-    # Other plans: the table must be open (plus the code, if required).
+    # Otherwise the table must be open (plus the code, if required).
     open_qr = qr_ok and bool(active) and not cfg.require_table_code
     code_ok = bool(active) and bool(req.pin) and req.pin.strip() == table.active_pin
-    if not (lite_qr or self_open or open_qr or code_ok):
+    if not (self_open or open_qr or code_ok):
         if qr_ok and not active and not req.pin and not cfg.require_table_code:
             raise HTTPException(403, "This table is not open yet. Please ask your waiter.")
         raise HTTPException(403, "Incorrect table code. Please ask your waiter.")

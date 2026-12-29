@@ -1,6 +1,6 @@
 # DineSync owner’s guide
 
-DineSync connects your dining room, kitchen and cashier. Guests order from a table QR code, the kitchen sees the ticket, and the cashier records the payment and keeps the receipt. Use this guide to choose a plan, set up your restaurant and practise a complete service.
+DineSync connects your dining room, kitchen and cashier. Guests order from a table QR code, the kitchen sees the ticket, and the cashier records the payment and keeps the receipt. Use this guide to set up your restaurant and practise a complete service.
 
 ## What your restaurant gains
 
@@ -9,13 +9,14 @@ DineSync connects your dining room, kitchen and cashier. Guests order from a tab
 - **A clearer bill.** The cashier can review the table’s orders, tax and service charge, then reopen the settled receipt if a guest has a question.
 - **A view of service delays.** Open Manage → Insights to see waiting tickets, preparation times and unanswered requests. Sample counts show how much activity each measure represents.
 
-## Choose a plan
+## Price
 
-These are the standard monthly prices per restaurant in Pakistani rupees. The platform administrator can agree a different fee for a particular restaurant. Confirm your restaurant’s fee with the administrator before starting.
+There is one package with every feature included. The price is per restaurant, in Pakistani rupees.
 
-- **Lite — PKR 2,500/month.** For cafés and counter service. Customers connect using the table QR and order from their phones. The kitchen works from one queue.
-- **Pro — PKR 5,500/month.** For table service. Waiters can take orders on the floor, guests can order from the QR menu using their table code, and the kitchen uses one shared queue.
-- **Enterprise — PKR 9,500/month.** For larger dining rooms and kitchens with several stations. The team can arrange tables on a floor plan and filter kitchen tickets by station, such as grill, fryer or drinks.
+- **Monthly — PKR 15,000.** Pay month by month.
+- **Yearly — PKR 162,000.** One payment for 12 months. This is 10% less than paying monthly, a saving of PKR 18,000.
+
+If the platform administrator has agreed a different fee for your restaurant, that fee applies.
 
 ## Get access
 
@@ -34,7 +35,7 @@ These are the standard monthly prices per restaurant in Pakistani rupees. The pl
 
 1. In the staff workspace, open **Table QR** and select the table. On a local Wi-Fi installation, point the QR host at the restaurant computer’s Wi-Fi address and port 5173. A hosted installation uses its public address.
 2. Put the correct QR at each table. Scan it with a guest phone and check the restaurant name and table number. A guest at a different table should use that table’s own code.
-3. On Pro and Enterprise, open the table in **Floor** when guests sit down. A guest who scans that table’s QR can then connect with one tap. If you would rather guests also enter a code, switch on **Guests need a table code** under **Manage → Settings** and have the waiter give them the table’s current code. To let guests start without waiting for a waiter, switch on **Guests can open a table by scanning** in the same place; leave it off if a photographed QR code could be misused. On Lite, guests with the table’s valid QR can connect directly.
+3. Open the table in **Floor** when guests sit down. A guest who scans that table’s QR can then connect with one tap. If you would rather guests also enter a code, switch on **Guests need a table code** under **Manage → Settings** and have the waiter give them the table’s current code. To let guests start without waiting for a waiter, switch on **Guests can open a table by scanning** in the same place; leave it off if a photographed QR code could be misused.
 4. Guests choose dishes and options, add a short note for the kitchen if they want one (for example “no onions”), review the cart, connect to the table and send the order. They can check its progress and request water, a waiter or the bill. A visitor without the table link should ask a team member for its QR.
 
 ## Stop spam and mistaken orders

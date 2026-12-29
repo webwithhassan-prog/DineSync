@@ -29,6 +29,7 @@ os.environ["DINESYNC_BACKUP_MIRROR_DIR"] = ""
 os.environ["DINESYNC_DEMO_DATA"] = "1"
 import httpx
 import main
+import migrations
 import models
 import security
 import tenancy
@@ -238,7 +239,8 @@ async def run_tests():
         tokens["NEW"]=created["token"]
         await call("PATCH", "/staff/newwaiter",role="ADMIN",json={"active":False})
         await call("GET", "/state",401,role="NEW")
-        tenant=await call("POST", "/developer/clients",role="DEVELOPER",json={"name":"Second restaurant","branch":"Test","owner_name":"Owner","owner_phone":"","tier":"PRO"})
+        tenant=await call("POST", "/developer/clients",role="DEVELOPER",json={"name":"Second restaurant","branch":"Test","owner_name":"Owner","owner_phone":""})
+        assert tenant["monthly_fee_pkr"]==15000
         slug=f"restaurant-{tenant['id']}"
         await call("POST", f"/developer/switch-active-tenant/{tenant['id']}",role="DEVELOPER")
         second=await call("GET", "/state",role="DEVELOPER",tenant=slug)
@@ -258,7 +260,14 @@ async def run_tests():
         await call("PATCH", f"/developer/clients/{tenant['id']}",role="DEVELOPER",json={"status":"SUSPENDED"})
         cfg=await call("GET", "/config",role="SECOND",tenant=slug)
         assert cfg['subscription_status']=='SUSPENDED' and cfg['cash_tax_rate']==7
-        await call("PATCH", f"/developer/clients/{tenant['id']}",role="DEVELOPER",json={"status":"ACTIVE","tier":"LITE"})
+        await call("PATCH", f"/developer/clients/{tenant['id']}",role="DEVELOPER",json={"status":"ACTIVE"})
+        # A restaurant from the old Lite plan moves to the one package and still opens tables by QR alone.
+        lite_db=tenancy.get_factory(slug)
+        with lite_db() as db:
+            db.query(models.RestaurantConfig).first().subscription_tier="LITE"; db.commit()
+        migrations.apply(lite_db.kw["bind"])
+        with lite_db() as db: assert db.query(models.RestaurantConfig).first().subscription_tier=="ENTERPRISE"
+        assert (await call("GET", "/config",role="SECOND",tenant=slug))["guest_can_open_table"] is True
         qr=await call("GET", "/tables/1/qr-token",role="SECOND",tenant=slug)
         await call("POST", "/tables/1/verify-pin",403,tenant=slug,json={"qr_token":"not-the-table-key"})
         lite=await call("POST", "/tables/1/verify-pin",tenant=slug,json={"qr_token":qr['qr_token']})
@@ -287,13 +296,12 @@ async def run_tests():
         await call("GET", "/audit",role="ADMIN")
         # Bad plan, status, fee and name values are rejected.
         tid = tenant['id']
-        for bad in ({"tier":"GOLD"}, {"status":"DELETED"}, {"monthly_fee_pkr":-1}, {"name":"   "}, {"owner_phone":"9"*41}):
+        for bad in ({"status":"DELETED"}, {"monthly_fee_pkr":-1}, {"name":"   "}, {"owner_phone":"9"*41}):
             await call("PUT", f"/developer/clients/{tid}", 422, role="DEVELOPER", json=bad)
-        assert (await call("PUT", f"/developer/clients/{tid}", role="DEVELOPER", json={"tier":"pro","status":"active"}))["tier"]=="PRO"
+        assert (await call("PUT", f"/developer/clients/{tid}", role="DEVELOPER", json={"status":"active"}))["status"]=="ACTIVE"
         await call("PATCH", f"/developer/clients/{tid}", 422, role="DEVELOPER", json={"name":"Renamed"})
         await call("PATCH", f"/developer/clients/{tid}", 422, role="DEVELOPER", json={})
         await call("POST", "/developer/clients", 422, role="DEVELOPER", json={"name":"Bad fee","monthly_fee_pkr":-100})
-        await call("POST", "/developer/clients", 422, role="DEVELOPER", json={"name":"Bad plan","tier":"GOLD"})
         # Table codes are four digits; table status must be a known value.
         for bad in ({"active_pin":"12"}, {"active_pin":"abcd"}, {"active_pin":""}, {"status":"WEIRD"}, {"section":""}, {"pos_x":-1}):
             await call("PUT", "/tables/3", 422, role="ADMIN", json=bad)
@@ -382,7 +390,7 @@ async def run_tests():
         for entry in (("waiter", "ORDER_CANCELLED"), ("waiter", "ORDER_APPROVED"), ("waiter", "GUEST_ORDERS_STOPPED"), ("admin", "ORDER_CANCELLED")): assert entry in log, entry
 
         # Sign-in codes: one shared site, and the same username may exist in every restaurant.
-        third = await call("POST", "/developer/clients", role="DEVELOPER", json={"name":"Second restaurant", "tier":"PRO"})
+        third = await call("POST", "/developer/clients", role="DEVELOPER", json={"name":"Second restaurant"})
         third_slug = f"restaurant-{third['id']}"
         assert tenant["code"]=="secondrestaurant" and third["code"]=="secondrestaurant2"
         for bad in ("ab", "Has Space", "main", "restaurant-7", "x"*31):

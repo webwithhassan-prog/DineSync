@@ -19,7 +19,7 @@ def get_factory(slug):
     with SessionLocal() as directory:
         client = directory.get(models.SaaSTenantClient, int(slug.split("-")[1]))
         if not client: raise HTTPException(404, "Restaurant not found")
-        name, owner, phone, tier = client.name, client.owner_name, client.owner_phone, client.tier
+        name, owner, phone = client.name, client.owner_name, client.owner_phone
     with _lock:
         if slug in _factories: return _factories[slug]
         tenant_engine = tenant_engine_for(slug)
@@ -30,7 +30,7 @@ def get_factory(slug):
         with factory() as db:
             if not db.query(models.RestaurantConfig).first():
                 db.add(models.RestaurantConfig(restaurant_name=name, owner_name=owner, owner_phone=phone,
-                                               subscription_tier=tier, subscription_status=client.status, monthly_fee_pkr=client.monthly_fee_pkr,
+                                               subscription_status=client.status, monthly_fee_pkr=client.monthly_fee_pkr,
                                                billing_cycle_end=client.billing_cycle_end, cash_tax_rate=client.cash_tax_rate, card_tax_rate=client.card_tax_rate))
                 db.add(models.RestaurantTable(table_number=1, active_pin=None, status="FREE"))
                 db.commit()
@@ -108,6 +108,6 @@ def dispose_all():
 def sync_client(client, fields):
     with get_factory(f"restaurant-{client.id}")() as db:
         cfg = db.query(models.RestaurantConfig).first()
-        for source, target in {"name": "restaurant_name", "owner_name": "owner_name", "owner_phone": "owner_phone", "tier": "subscription_tier", "status": "subscription_status", "monthly_fee_pkr": "monthly_fee_pkr", "cash_tax_rate": "cash_tax_rate", "card_tax_rate": "card_tax_rate", "billing_cycle_end": "billing_cycle_end"}.items():
+        for source, target in {"name": "restaurant_name", "owner_name": "owner_name", "owner_phone": "owner_phone", "status": "subscription_status", "monthly_fee_pkr": "monthly_fee_pkr", "cash_tax_rate": "cash_tax_rate", "card_tax_rate": "card_tax_rate", "billing_cycle_end": "billing_cycle_end"}.items():
             if source in fields: setattr(cfg, target, getattr(client, source))
         db.commit()

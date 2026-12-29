@@ -219,9 +219,8 @@ class RestaurantConfigOut(BaseModel):
     restaurant_name: str
     owner_name: str = ""
     owner_phone: str = ""
-    subscription_tier: str = "ENTERPRISE"  # LITE, PRO, ENTERPRISE
     subscription_status: str = "ACTIVE"  # ACTIVE, TRIAL, PAST_DUE, SUSPENDED
-    monthly_fee_pkr: int = 9500
+    monthly_fee_pkr: int = 15000
     billing_cycle_end: str = "2026-12-08"
     cash_tax_rate: float = 5.0
     card_tax_rate: float = 16.0
@@ -261,17 +260,12 @@ class TaxConfigUpdate(BaseModel):
     require_table_code: Optional[bool] = None
 
 
-class UpdateTierRequest(BaseModel):
-    tier: str  # LITE, PRO, ENTERPRISE
-
-
 class SaaSTenantClientOut(BaseModel):
     id: int
     name: str
     branch: str
     owner_name: str
     owner_phone: str
-    tier: str
     status: str
     monthly_fee_pkr: int
     payment_method: str
@@ -295,7 +289,6 @@ class DeveloperOverviewOut(BaseModel):
 
 
 class UpdateSubscriptionRequest(BaseModel):
-    tier: Optional[str] = None
     status: Optional[str] = None
     restaurant_name: Optional[str] = None
     owner_name: Optional[str] = None
@@ -307,7 +300,6 @@ class UpdateSubscriptionRequest(BaseModel):
     service_charge_rate: Optional[float] = Field(default=None, ge=0, le=100, allow_inf_nan=False)
 
 
-Plan = Literal["LITE", "PRO", "ENTERPRISE"]
 ClientStatus = Literal["ACTIVE", "TRIAL", "PAST_DUE", "SUSPENDED"]
 
 
@@ -320,11 +312,8 @@ class OnboardClientRequest(BaseModel):
     branch: str = Field(default="", max_length=120)
     owner_name: str = Field(default="", max_length=120)
     owner_phone: str = Field(default="", max_length=40)
-    tier: Plan = "PRO"
     payment_method: str = Field(default="Raast / Bank Transfer", max_length=80)
     monthly_fee_pkr: Optional[int] = Field(default=None, ge=0, le=10_000_000)
-
-    _upper_tier = field_validator("tier", mode="before")(_upper)
 
 
 class UpdateClientRequest(BaseModel):
@@ -332,7 +321,6 @@ class UpdateClientRequest(BaseModel):
     branch: Optional[str] = Field(default=None, max_length=120)
     owner_name: Optional[str] = Field(default=None, max_length=120)
     owner_phone: Optional[str] = Field(default=None, max_length=40)
-    tier: Optional[Plan] = None
     status: Optional[ClientStatus] = None
     monthly_fee_pkr: Optional[int] = Field(default=None, ge=0, le=10_000_000)
     payment_method: Optional[str] = Field(default=None, max_length=80)
@@ -341,7 +329,7 @@ class UpdateClientRequest(BaseModel):
     billing_cycle_end: Optional[str] = Field(default=None, max_length=20)
     code: Optional[str] = Field(default=None, max_length=30)
 
-    _upper_choices = field_validator("tier", "status", mode="before")(_upper)
+    _upper_status = field_validator("status", mode="before")(_upper)
 
 
 class LoginRequest(BaseModel):

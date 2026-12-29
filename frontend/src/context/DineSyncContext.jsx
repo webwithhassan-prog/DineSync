@@ -5,7 +5,6 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import {
   fetchState,
   getWsUrl,
-  updateSubscriptionTier,
   markNotificationRead,
   markAllNotificationsRead,
   clearNotificationHistory,
@@ -283,18 +282,6 @@ export function DineSyncProvider({ children }) {
     return () => clearInterval(interval);
   }, [state.tables, state.active_orders, showToast, location.pathname]);
 
-  const changeTier = useCallback(async (newTier) => {
-    try {
-      await updateSubscriptionTier(newTier);
-      showToast(`Switched SaaS Tier to ${newTier}! All connected screens updated in real time.`, 'success');
-      playSuccessChime();
-      await refreshState();
-    } catch (err) {
-      console.error("Failed to switch SaaS tier:", err);
-      showToast(`Failed to switch tier: ${err.message}`, 'alert');
-    }
-  }, [refreshState, showToast]);
-
   const restaurant = getRestaurant();
   // WebSocket connection with automatic reconnect
   useEffect(() => {
@@ -361,7 +348,6 @@ export function DineSyncProvider({ children }) {
     };
   }, [refreshState, triggerDebouncedRefresh, restaurant]);
 
-  const currentTier = state?.config?.subscription_tier || 'ENTERPRISE';
   const unreadNotificationCount = notifications.filter((n) => !n.is_read).length;
 
   return (
@@ -379,8 +365,6 @@ export function DineSyncProvider({ children }) {
         setIsQrModalOpen,
         receiptModalData,
         setReceiptModalData,
-        currentTier,
-        changeTier,
         toast,
         showToast,
         lang,

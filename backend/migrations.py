@@ -88,7 +88,24 @@ def snapshot_before_upgrade(engine):
     return export_to_sqlite(engine, folder / (schema + "-" + stamp + ".db"))
 
 
+def move_to_one_package(engine):
+    """Every restaurant now has every feature. Former Lite ones keep opening tables by QR alone."""
+    info = inspect(engine)
+    has = lambda table, column: info.has_table(table) and column in {c["name"] for c in info.get_columns(table)}
+    with engine.begin() as conn:
+        if has("restaurant_config", "subscription_tier"):
+            conn.execute(text("UPDATE restaurant_config SET guest_can_open_table = true, require_table_code = false WHERE subscription_tier = 'LITE'"))
+            conn.execute(text("UPDATE restaurant_config SET subscription_tier = 'ENTERPRISE' WHERE subscription_tier <> 'ENTERPRISE'"))
+        if has("saas_tenant_clients", "tier"):
+            conn.execute(text("UPDATE saas_tenant_clients SET tier = 'ENTERPRISE' WHERE tier <> 'ENTERPRISE'"))
+
+
 def apply(engine):
+    add_missing_columns(engine)
+    move_to_one_package(engine)
+
+
+def add_missing_columns(engine):
     missing = missing_columns(engine)
     if not missing:
         return

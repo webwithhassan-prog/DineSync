@@ -69,6 +69,10 @@ class RestaurantTable(Base):
     sessions = relationship("TableSession", back_populates="table", cascade="all, delete-orphan")
 
 
+# One package with every feature, per restaurant. Paid yearly it is 10% less.
+MONTHLY_PRICE_PKR = 15000
+
+
 class RestaurantConfig(Base):
     __tablename__ = "restaurant_config"
 
@@ -76,9 +80,9 @@ class RestaurantConfig(Base):
     restaurant_name = Column(String(120), default="My Restaurant", nullable=False)
     owner_name = Column(String(120), default="", nullable=False)
     owner_phone = Column(String(50), default="", nullable=False)
-    subscription_tier = Column(String(50), default="ENTERPRISE", nullable=False)  # LITE, PRO, ENTERPRISE
+    subscription_tier = Column(String(50), default="ENTERPRISE", nullable=False)  # unused: there is one package
     subscription_status = Column(String(50), default="ACTIVE", nullable=False)  # ACTIVE, TRIAL, PAST_DUE, SUSPENDED
-    monthly_fee_pkr = Column(Integer, default=9500, nullable=False)
+    monthly_fee_pkr = Column(Integer, default=MONTHLY_PRICE_PKR, nullable=False)
     billing_cycle_end = Column(String(50), default="2026-12-08", nullable=False)
     cash_tax_rate = Column(Float, default=5.0, nullable=False)
     card_tax_rate = Column(Float, default=16.0, nullable=False)
@@ -110,9 +114,9 @@ class SaaSTenantClient(Base):
     branch = Column(String(120), default="Lahore", nullable=False)
     owner_name = Column(String(120), default="Owner", nullable=False)
     owner_phone = Column(String(50), default="+92 300 0000000", nullable=False)
-    tier = Column(String(50), default="PRO", nullable=False)  # LITE, PRO, ENTERPRISE
+    tier = Column(String(50), default="ENTERPRISE", nullable=False)  # unused: there is one package
     status = Column(String(50), default="ACTIVE", nullable=False)  # ACTIVE, TRIAL, PAST_DUE, SUSPENDED
-    monthly_fee_pkr = Column(Integer, default=5500, nullable=False)
+    monthly_fee_pkr = Column(Integer, default=MONTHLY_PRICE_PKR, nullable=False)
     payment_method = Column(String(80), default="Raast / Bank Transfer", nullable=False)
     onboarded_date = Column(String(50), default="2026-11-01", nullable=False)
     cash_tax_rate = Column(Float, default=5.0, nullable=False)

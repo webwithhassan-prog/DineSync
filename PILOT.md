@@ -18,11 +18,11 @@ The automated suites and the 10 November 2026 browser dry run cover logic and la
 - [ ] The phone shows the training restaurant's name and the correct table number.
 - [ ] The address still contains both `restaurant=` and `qr=`.
 - [ ] A link with the `qr` value removed or changed does not connect to the table without the table code.
-- [ ] On Pro and Enterprise: scanning the QR of a table that staff have **not** opened shows “This table is not open yet”.
+- [ ] With **Guests can open a table by scanning** switched off: scanning the QR of a table that staff have **not** opened shows “This table is not open yet”.
 
 ## 2. Guest order in English
 
-- [ ] On Pro or Enterprise: the waiter opens the table in **Floor**, and the guest connects with one tap after scanning its QR. On Lite: the QR connects directly.
+- [ ] The waiter opens the table in **Floor**, and the guest connects with one tap after scanning its QR.
 - [ ] If you use **Guests need a table code** (Cashier → Tax & Settings): switch it on, scan again on a fresh phone, and check that the four-digit code is asked for and a wrong code is rejected.
 - [ ] Open the practice dish. Portion, description, allergens and options are readable without zooming.
 - [ ] Add one portion, review the cart and send the order. A confirmation appears and order tracking shows the round.

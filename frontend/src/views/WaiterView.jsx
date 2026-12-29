@@ -10,9 +10,7 @@ import {
   LayoutGrid,
   RotateCcw,
   Zap,
-  Lock,
   Search,
-  Coffee,
   ListChecks,
 } from 'lucide-react';
 import { useDineSync } from '../context/DineSyncContext';
@@ -48,19 +46,13 @@ function OrdersButton({ table, onOpen }) {
 }
 
 export default function WaiterView() {
-  const { state, refreshState, showToast, currentTier, changeTier, delayedItems } = useDineSync();
+  const { state, refreshState, showToast, delayedItems } = useDineSync();
   const [ordersTableNumber, setOrdersTableNumber] = useState(null); // table whose orders are open for approving or cancelling
   const closeOrders = useCallback(() => setOrdersTableNumber(null), []);
   const ordersTable = state.tables.find((t) => t.table_number === ordersTableNumber);
 
-  // View mode: 'FLOOR' (Enterprise) or 'GRID' (Pro and Enterprise)
+  // View mode: 'FLOOR' (plan) or 'GRID' (table cards)
   const [viewMode, setViewMode] = useState('GRID');
-
-  useEffect(() => {
-    if (currentTier === 'PRO' && viewMode === 'FLOOR') {
-      setViewMode('GRID');
-    }
-  }, [currentTier, viewMode]);
 
   // Selected table for punching in waiter order
   const [selectedTableForOrder, setSelectedTableForOrder] = useState(null);
@@ -295,18 +287,12 @@ export default function WaiterView() {
             <div className="flex bg-white p-0.5 rounded-xl border border-zinc-200 shadow-xs relative">
               <button
                 onClick={() => {
-                  if (currentTier === 'PRO') {
-                    showToast('Floor plan is an Enterprise Tier feature. Switch tier in top bar to unlock.', 'alert');
-                    return;
-                  }
                   triggerHapticLight();
                   setViewMode('FLOOR');
                 }}
                 className={`relative z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                   viewMode === 'FLOOR'
                     ? 'text-zinc-950 font-semibold'
-                    : currentTier === 'PRO'
-                    ? 'text-zinc-400 hover:text-zinc-500'
                     : 'text-zinc-600 hover:text-zinc-900'
                 }`}
               >
@@ -319,12 +305,6 @@ export default function WaiterView() {
                 )}
                 <Map className="w-3.5 h-3.5" />
                 <span>Floor plan</span>
-                {currentTier === 'PRO' && (
-                  <span className="text-[9px] px-1.5 py-0.2 rounded font-bold bg-amber-100 text-amber-900 border border-amber-300 ml-0.5 flex items-center gap-1">
-                    <Lock className="w-2.5 h-2.5 text-amber-800" />
-                    <span>Pro Lock</span>
-                  </span>
-                )}
               </button>
 
               <button
@@ -368,37 +348,7 @@ export default function WaiterView() {
           </div>
         </div>
 
-        {/* LITE Tier Zero-Waiter Cafe Banner */}
-        {currentTier === 'LITE' && (
-          <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-base shrink-0">
-                <Coffee className="w-5 h-5 text-emerald-700" />
-              </div>
-              <div>
-                <h3 className="text-xs font-bold text-emerald-950 flex items-center gap-2">
-                  <span>Lite SaaS Mode Active — Zero-Waiter Self-Service Cafe</span>
-                  <span className="text-xs font-mono px-2 py-0.2 rounded-full bg-emerald-200 text-emerald-900">
-                    PKR 2,500/mo
-                  </span>
-                </h3>
-                <p className="text-xs text-emerald-800 mt-0.5">
-                  Waiter POS is disabled in Lite Tier. Customers self-order directly from table QR codes without PINs straight to the Kitchen KDS.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                onClick={() => changeTier('PRO')}
-                className="px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white font-semibold text-xs shadow-xs transition-all active:scale-95"
-              >
-                Switch to Pro (PKR 5.5k)
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* VIEW 1: 2D Interactive Drag-and-Drop Floor Plan (Enterprise Tier) */}
+        {/* VIEW 1: 2D Interactive Drag-and-Drop Floor Plan */}
         {viewMode === 'FLOOR' && (
           <div className="bg-white rounded-3xl border border-zinc-200/90 p-5 shadow-xs space-y-3 overflow-x-auto">
             <div className="flex items-center justify-between pb-2 border-b border-zinc-100 text-xs">
@@ -571,7 +521,7 @@ export default function WaiterView() {
           </div>
         )}
 
-        {/* VIEW 2: Table view View (Pro & Enterprise) */}
+        {/* VIEW 2: Table view */}
         {viewMode === 'GRID' && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {state.tables.map((table) => {
@@ -749,7 +699,7 @@ export default function WaiterView() {
                 <div className="flex-1 overflow-y-auto divide-y divide-zinc-100 px-4">
                   {filteredMenuItems.map((item) => {
                     const isLow =
-                      currentTier === 'ENTERPRISE' && item.is_available && item.stock_count >= 1 && item.stock_count <= 5;
+                      item.is_available && item.stock_count >= 1 && item.stock_count <= 5;
 
                     return (
                       <div key={item.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">

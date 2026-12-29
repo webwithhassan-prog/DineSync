@@ -26,7 +26,7 @@ let checks=0;
 const check=(value,message)=>{assert.ok(value,message);checks++;};
 const publicHome=rendered.ownerPage('/?restaurant=restaurant-8&qr=private-example');
 check(publicHome.includes('A screen for every role') && publicHome.includes('Example order from table to checkout'),'The public home must explain the service');
-check(['2,500','5,500','9,500'].every(price=>publicHome.includes(price)),'Show each standard monthly price');
+check(['15,000','162,000','Save 10%'].every(price=>publicHome.includes(price)),'Show the monthly and yearly price');
 check(publicHome.includes('href="/staff?restaurant=restaurant-8"') && !publicHome.includes('private-example'),'Public links keep restaurant scope without carrying table credentials');
 check(!publicHome.includes('href="/table/'),'A general visitor must not be assigned a random table');
 const ownerGuide=rendered.ownerPage('/guide?restaurant=restaurant-8');

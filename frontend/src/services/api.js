@@ -198,11 +198,6 @@ export const checkoutTable = async (tableNumber, paymentMethod, overrideTaxRate 
   return res.data;
 };
 
-export const updateSubscriptionTier = async (tier) => {
-  const res = await api.patch('/config/tier', { tier });
-  return res.data;
-};
-
 export const updateTaxConfig = async (taxData) => {
   const res = await api.patch('/config/tax', taxData);
   return res.data;

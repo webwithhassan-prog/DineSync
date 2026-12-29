@@ -194,8 +194,8 @@ def rebuild(db_path):
 
     # Restaurant settings
     now_local = datetime.now(PKT)
-    cur.execute("""UPDATE restaurant_config SET restaurant_name=?, owner_name=?, owner_phone=?, subscription_tier='ENTERPRISE',
-                   subscription_status='ACTIVE', monthly_fee_pkr=9500, billing_cycle_end=?, cash_tax_rate=5, card_tax_rate=16,
+    cur.execute("""UPDATE restaurant_config SET restaurant_name=?, owner_name=?, owner_phone=?,
+                   subscription_status='ACTIVE', monthly_fee_pkr=15000, billing_cycle_end=?, cash_tax_rate=5, card_tax_rate=16,
                    service_charge_rate=0, setup_completed=1, loyalty_enabled=1, loyalty_target=5,
                    loyalty_reward='Free Mint Margarita', loyalty_reward_ur='مفت منٹ مارگریٹا', require_table_code=0,
                    simple_mode=1""",
